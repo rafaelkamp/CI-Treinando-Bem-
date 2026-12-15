@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Aluno ou cliente matriculado no Centro Integrado Treinando Bem",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID do gestor proprietário" },
+        "name": { "type": "string", "description": "Nome completo do aluno" },
+        "phone": { "type": "string", "description": "Telefone ou WhatsApp" },
+        "email": { "type": "string", "description": "E-mail do aluno" },
+        "modality": {
+          "type": "string",
+          "enum": ["MUSCULACAO", "FUNCIONAL", "CROSS", "PILATES", "PERSONAL", "LUTAS"]
+        },
+        "planName": { "type": "string", "description": "Nome do plano contratado" },
+        "monthlyFeeCents": { "type": "integer", "description": "Mensalidade em centavos" },
+        "status": {
+          "type": "string",
+          "enum": ["ATIVO", "PENDENTE", "SUSPENSO", "INATIVO"]
+        },
+        "dueDay": { "type": "integer", "description": "Dia de vencimento (1 a 31)" },
+        "checkInsCount": { "type": "integer", "description": "Total de check-ins registrados" },
+        "notes": { "type": "string", "description": "Observações clínicas ou de treino" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "name", "phone", "email", "modality", "planName",
+        "monthlyFeeCents", "status", "dueDay", "checkInsCount", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "GymClass": {
+      "title": "GymClass",
+      "description": "Aula coletiva, turma ou horário de atendimento integrado",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "modality": {
+          "type": "string",
+          "enum": ["MUSCULACAO", "FUNCIONAL", "CROSS", "PILATES", "PERSONAL", "LUTAS"]
+        },
+        "instructor": { "type": "string" },
+        "dayOfWeek": {
+          "type": "string",
+          "enum": ["SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM"]
+        },
+        "timeSlot": { "type": "string" },
+        "room": { "type": "string" },
+        "wodDescription": { "type": "string" },
+        "enrolledCount": { "type": "integer" },
+        "maxCapacity": { "type": "integer" },
+        "reservedStudentNames": { "type": "array", "description": "Lista de alunos com vaga reservada" },
+        "waitlistStudentNames": { "type": "array", "description": "Lista de espera quando turma lotada" },
+        "classStatus": { "type": "string", "enum": ["AGENDADA", "EM_ANDAMENTO", "CONCLUIDA", "CANCELADA"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "title", "modality", "instructor", "dayOfWeek", "timeSlot",
+        "room", "wodDescription", "enrolledCount", "maxCapacity",
+        "reservedStudentNames", "waitlistStudentNames", "classStatus",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Movimentação financeira de caixa (receita ou despesa)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["MENSALIDADE", "PLANO", "COMANDA", "AVALIACAO", "DESPESA_FIXA", "EQUIPAMENTO", "OUTRO"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["RECEITA", "DESPESA"]
+        },
+        "amountCents": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["PAGO", "PENDENTE"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["PIX", "CARTAO", "DINHEIRO", "BOLETO"]
+        },
+        "studentName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "title", "category", "type", "amountCents", "status",
+        "paymentMethod", "studentName", "createdAt", "updatedAt"
+      ]
+    },
+    "Comanda": {
+      "title": "Comanda",
+      "description": "Comanda de consumo no balcão (suplementos, bebidas, acessórios)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "itemsSummary": { "type": "string" },
+        "itemsCount": { "type": "integer" },
+        "totalCents": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["ABERTA", "FECHADA"]
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "studentName", "itemsSummary", "itemsCount", "totalCents",
+        "status", "createdAt", "updatedAt"
+      ]
+    },
+    "WorkoutPlan": {
+      "title": "WorkoutPlan",
+      "description": "Prescrição de treino ou WOD do Centro Integrado Treinando Bem",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "studentName": { "type": "string" },
+        "modality": {
+          "type": "string",
+          "enum": ["HIPERTROFIA", "FUNCIONAL", "WOD", "REABILITACAO", "HIIT"]
+        },
+        "level": {
+          "type": "string",
+          "enum": ["INICIANTE", "INTERMEDIARIO", "AVANCADO"]
+        },
+        "exercisesText": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "title", "studentName", "modality", "level",
+        "exercisesText", "durationMinutes", "createdAt", "updatedAt"
+      ]
+    },
+    "PhysicalAssessment": {
+      "title": "PhysicalAssessment",
+      "description": "Avaliação física e antropométrica do aluno",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "bodyFatPercent": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "studentName", "weightKg", "heightCm", "bodyFatPercent",
+        "waistCm", "notes", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Cadastro de alunos do gestor"
+    },
+    "/users/{userId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/GymClass" },
+      "description": "Agenda de aulas e check-ins"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Lançamentos financeiros de receitas e despesas"
+    },
+    "/users/{userId}/comandas/{comandaId}": {
+      "schema": { "$ref": "#/entities/Comanda" },
+      "description": "Comandas de consumo do balcão"
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutPlan" },
+      "description": "Prescrição de treinos e WODs"
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/PhysicalAssessment" },
+      "description": "Avaliações físicas dos alunos"
+    }
+  }
+}

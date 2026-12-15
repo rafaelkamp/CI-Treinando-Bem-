@@ -1,0 +1,244 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidModality(m) {
+      return m in ['MUSCULACAO', 'FUNCIONAL', 'CROSS', 'PILATES', 'PERSONAL', 'LUTAS'];
+    }
+
+    function isValidStudent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.email is string && data.email.size() <= 100 &&
+             isValidModality(data.modality) &&
+             data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 60 &&
+             data.monthlyFeeCents is int && data.monthlyFeeCents >= 0 && data.monthlyFeeCents <= 10000000 &&
+             data.status in ['ATIVO', 'PENDENTE', 'SUSPENSO', 'INATIVO'] &&
+             data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31 &&
+             data.checkInsCount is int && data.checkInsCount >= 0 && data.checkInsCount <= 100000 &&
+             data.notes is string && data.notes.size() <= 400;
+    }
+
+    function isValidGymClass(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             isValidModality(data.modality) &&
+             data.instructor is string && data.instructor.size() >= 1 && data.instructor.size() <= 60 &&
+             data.dayOfWeek in ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM'] &&
+             data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 20 &&
+             data.room is string && data.room.size() <= 40 &&
+             data.wodDescription is string && data.wodDescription.size() <= 500 &&
+             data.enrolledCount is int && data.enrolledCount >= 0 && data.enrolledCount <= 200 &&
+             data.maxCapacity is int && data.maxCapacity >= 1 && data.maxCapacity <= 200 &&
+             data.enrolledCount <= data.maxCapacity &&
+             data.reservedStudentNames is list && data.reservedStudentNames.size() <= 200 &&
+             (data.reservedStudentNames.size() == 0 || data.reservedStudentNames[0] is string) &&
+             data.waitlistStudentNames is list && data.waitlistStudentNames.size() <= 100 &&
+             (data.waitlistStudentNames.size() == 0 || data.waitlistStudentNames[0] is string) &&
+             data.classStatus in ['AGENDADA', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'];
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category in ['MENSALIDADE', 'PLANO', 'COMANDA', 'AVALIACAO', 'DESPESA_FIXA', 'EQUIPAMENTO', 'OUTRO'] &&
+             data.type in ['RECEITA', 'DESPESA'] &&
+             data.amountCents is int && data.amountCents > 0 && data.amountCents <= 100000000 &&
+             data.status in ['PAGO', 'PENDENTE'] &&
+             data.paymentMethod in ['PIX', 'CARTAO', 'DINHEIRO', 'BOLETO'] &&
+             data.studentName is string && data.studentName.size() <= 80;
+    }
+
+    function isValidComanda(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 300 &&
+             data.itemsCount is int && data.itemsCount >= 1 && data.itemsCount <= 100 &&
+             data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 100000000 &&
+             data.status in ['ABERTA', 'FECHADA'];
+    }
+
+    function isValidWorkout(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.studentName is string && data.studentName.size() <= 80 &&
+             data.modality in ['HIPERTROFIA', 'FUNCIONAL', 'WOD', 'REABILITACAO', 'HIIT'] &&
+             data.level in ['INICIANTE', 'INTERMEDIARIO', 'AVANCADO'] &&
+             data.exercisesText is string && data.exercisesText.size() >= 1 && data.exercisesText.size() <= 1200 &&
+             data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 240;
+    }
+
+    function isValidAssessment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.weightKg is number && data.weightKg >= 20 && data.weightKg <= 350 &&
+             data.heightCm is number && data.heightCm >= 80 && data.heightCm <= 250 &&
+             data.bodyFatPercent is number && data.bodyFatPercent >= 2 && data.bodyFatPercent <= 70 &&
+             data.waistCm is number && data.waistCm >= 30 && data.waistCm <= 200 &&
+             data.notes is string && data.notes.size() <= 400;
+    }
+
+    match /users/{userId}/students/{studentId} {
+      allow get: if isOwner(userId) && isValidId(studentId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(studentId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'checkInsCount', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'checkInsCount', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStudent(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(studentId) &&
+                       isValidStudent(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'notes', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['checkInsCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       );
+      allow delete: if isOwner(userId) && isValidId(studentId);
+    }
+
+    match /users/{userId}/classes/{classId} {
+      allow get: if isOwner(userId) && isValidId(classId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(classId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'enrolledCount', 'maxCapacity', 'reservedStudentNames', 'waitlistStudentNames', 'classStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'enrolledCount', 'maxCapacity', 'reservedStudentNames', 'waitlistStudentNames', 'classStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidGymClass(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(classId) &&
+                       isValidGymClass(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'maxCapacity', 'classStatus', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reservedStudentNames', 'waitlistStudentNames', 'enrolledCount', 'maxCapacity', 'classStatus', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
+                       );
+      allow delete: if isOwner(userId) && isValidId(classId);
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow get: if isOwner(userId) && isValidId(transactionId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(transactionId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidTransaction(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(transactionId) &&
+                       isValidTransaction(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(transactionId);
+    }
+
+    match /users/{userId}/comandas/{comandaId} {
+      allow get: if isOwner(userId) && isValidId(comandaId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(comandaId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'studentName', 'itemsSummary', 'itemsCount', 'totalCents', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentName', 'itemsSummary', 'itemsCount', 'totalCents', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidComanda(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(comandaId) &&
+                       isValidComanda(incoming()) &&
+                       existing().status == 'ABERTA' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['itemsSummary', 'itemsCount', 'totalCents', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       );
+      allow delete: if isOwner(userId) && isValidId(comandaId);
+    }
+
+    match /users/{userId}/workouts/{workoutId} {
+      allow get: if isOwner(userId) && isValidId(workoutId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(workoutId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'title', 'studentName', 'modality', 'level', 'exercisesText', 'durationMinutes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'studentName', 'modality', 'level', 'exercisesText', 'durationMinutes', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidWorkout(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(workoutId) &&
+                       isValidWorkout(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'studentName', 'modality', 'level', 'exercisesText', 'durationMinutes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(workoutId);
+    }
+
+    match /users/{userId}/assessments/{assessmentId} {
+      allow get: if isOwner(userId) && isValidId(assessmentId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(assessmentId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'studentName', 'weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentName', 'weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAssessment(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(assessmentId) &&
+                       isValidAssessment(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(assessmentId);
+    }
+  }
+}

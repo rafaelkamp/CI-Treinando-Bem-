@@ -1,0 +1,792 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.Modality
+import com.example.data.Student
+import com.example.data.bmiClassification
+import com.example.data.formatCentsBrl
+import com.example.ui.components.CashFlowBarChart
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.KpiStatCard
+import com.example.ui.components.StatusPill
+import com.example.ui.components.StudentStatusBadge
+import com.example.ui.components.WeeklyOccupancyChart
+import com.example.ui.theme.AmberKinetic
+import com.example.ui.theme.CobaltAccent
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.EmeraldBright
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ObsidianSlate
+import com.example.ui.viewmodel.DashboardMetrics
+
+@Composable
+fun DashboardScreen(
+    metrics: DashboardMetrics,
+    managerName: String,
+    onQuickAddStudent: () -> Unit,
+    onQuickAddTransaction: () -> Unit,
+    onQuickAddClass: () -> Unit,
+    onQuickAddWorkout: () -> Unit,
+    onNavigateToTab: (Int) -> Unit,
+    onActivateStudent: (Student) -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            StudioHeroHeader(
+                managerName = managerName,
+                netBalanceCents = metrics.netBalanceCents,
+                activeStudents = metrics.activeStudents,
+                profitMarginPercent = metrics.profitMarginPercent,
+                onSignOut = onSignOut
+            )
+        }
+
+        item {
+            QuickActionsRow(
+                onAddStudent = onQuickAddStudent,
+                onAddTransaction = onQuickAddTransaction,
+                onAddClass = onQuickAddClass,
+                onAddWorkout = onQuickAddWorkout
+            )
+        }
+
+        // KPI Grid — Frequência & Financeiro
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                KpiStatCard(
+                    title = "Frequência Total",
+                    value = "${metrics.totalCheckIns}",
+                    subtitle = "Média ${"%.1f".format(metrics.averageCheckInsPerStudent)}/aluno • ${metrics.occupancyPercent}% vagas",
+                    icon = Icons.Filled.HowToReg,
+                    accentColor = EmeraldPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToTab(2) }
+                        .testTag("kpi_attendance_card")
+                )
+                KpiStatCard(
+                    title = "Alunos Ativos",
+                    value = "${metrics.activeStudents}",
+                    subtitle = "${metrics.totalStudents} cadastrados • ${metrics.pendingStudentsCount} alertas",
+                    icon = Icons.Filled.Groups,
+                    accentColor = CobaltAccent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToTab(1) }
+                        .testTag("kpi_students_card")
+                )
+            }
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                KpiStatCard(
+                    title = "Receita Paga",
+                    value = formatCentsBrl(metrics.revenuePaidCents),
+                    subtitle = "Ticket: ${formatCentsBrl(metrics.averageTicketCents)}",
+                    icon = Icons.Filled.TrendingUp,
+                    accentColor = EmeraldPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToTab(3) }
+                        .testTag("kpi_revenue_card")
+                )
+                KpiStatCard(
+                    title = "Comandas & Espera",
+                    value = "${metrics.openComandasCount} / ${metrics.totalWaitlistCount}",
+                    subtitle = "${formatCentsBrl(metrics.openComandasTotalCents)} em aberto",
+                    icon = Icons.Filled.ReceiptLong,
+                    accentColor = AmberKinetic,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToTab(3) }
+                        .testTag("kpi_comandas_card")
+                )
+            }
+        }
+
+        // Pillar 1: Frequência Semanal nas Turmas + Top Alunos Mais Frequentes
+        item {
+            WeeklyOccupancyChart(days = metrics.weeklyOccupancy)
+        }
+
+        if (metrics.topFrequentStudents.isNotEmpty()) {
+            item {
+                TopFrequencyCard(
+                    students = metrics.topFrequentStudents,
+                    onOpenStudents = { onNavigateToTab(1) }
+                )
+            }
+        }
+
+        // Pillar 2: Evolução de Treinos & Avaliações Físicas
+        item {
+            TrainingEvolutionCard(
+                metrics = metrics,
+                onOpenWorkouts = { onNavigateToTab(4) }
+            )
+        }
+
+        // Pillar 3: Resumo Financeiro para Gestores
+        item {
+            CashFlowBarChart(
+                revenueCents = metrics.revenuePaidCents,
+                expensesCents = metrics.expensesPaidCents,
+                pendingCents = metrics.pendingReceivablesCents
+            )
+        }
+
+        if (metrics.modalityCounts.isNotEmpty()) {
+            item {
+                ModalityBreakdownCard(modalityCounts = metrics.modalityCounts)
+            }
+        }
+
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Alertas de Retenção & Frequência",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (metrics.retentionAlerts.isNotEmpty()) {
+                    TextButton(onClick = { onNavigateToTab(1) }) {
+                        Text("Ver todos")
+                    }
+                }
+            }
+        }
+
+        if (metrics.retentionAlerts.isEmpty() && metrics.totalStudents == 0) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Filled.FitnessCenter,
+                    title = "Painel Integrado Treinando Bem pronto!",
+                    subtitle = "Cadastre seus primeiros alunos, monte a grade de turmas com vagas e acompanhe a evolução e o caixa em tempo real.",
+                    actionLabel = "Cadastrar Primeiro Aluno",
+                    onActionClick = onQuickAddStudent
+                )
+            }
+        } else if (metrics.retentionAlerts.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = EmeraldPrimary
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "100% em dia e frequentes!",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Todos os alunos estão ativos e com check-ins registrados.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(metrics.retentionAlerts.take(5), key = { it.id }) { student ->
+                RetentionAlertCard(
+                    student = student,
+                    onActivate = { onActivateStudent(student) },
+                    onOpenStudents = { onNavigateToTab(1) }
+                )
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun StudioHeroHeader(
+    managerName: String,
+    netBalanceCents: Long,
+    activeStudents: Int,
+    profitMarginPercent: Int,
+    onSignOut: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_studio_hero),
+            contentDescription = "Centro Integrado Treinando Bem",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ObsidianSlate.copy(alpha = 0.72f),
+                            ObsidianSlate.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    com.example.ui.components.TreinandoBemBrandLogo(
+                        height = 36.dp,
+                        onWhiteBadge = true
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "CENTRO INTEGRADO • PAINEL DO GESTOR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Olá, $managerName",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFE2E8F0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onSignOut,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("sign_out_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = "Sair da conta",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Surface(
+                color = Color.White.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "Saldo Líquido (Margem $profitMarginPercent%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFCBD5E1)
+                        )
+                        Text(
+                            text = formatCentsBrl(netBalanceCents),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = EmeraldBright
+                        )
+                    }
+                    Surface(
+                        color = EmeraldBright.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "$activeStudents ativos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldBright,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopFrequencyCard(
+    students: List<Student>,
+    onOpenStudents: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenStudents)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        tint = AmberKinetic,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Ranking de Frequência",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Text(
+                    text = "Check-ins",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            students.forEachIndexed { index, student ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "#${index + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (index == 0) AmberKinetic else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(28.dp)
+                        )
+                        Text(
+                            text = student.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    StatusPill(
+                        label = "${student.checkInsCount}x",
+                        containerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                        contentColor = EmeraldPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainingEvolutionCard(
+    metrics: DashboardMetrics,
+    onOpenWorkouts: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenWorkouts)
+            .testTag("training_evolution_card")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.MonitorWeight,
+                        contentDescription = null,
+                        tint = CobaltAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Evolução de Treinos & Avaliações",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                TextButton(onClick = onOpenWorkouts) {
+                    Text("Abrir")
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Treinos ativos",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${metrics.workoutsCount}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = CobaltAccent
+                    )
+                    Text(
+                        text = "Média ${metrics.averageWorkoutMinutes} min",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Avaliações",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${metrics.assessmentsCount}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = EmeraldPrimary
+                    )
+                    Text(
+                        text = if (metrics.assessmentsCount > 0) {
+                            "IMC ${"%.1f".format(metrics.averageBmi)} • BF ${"%.1f".format(metrics.averageBodyFat)}%"
+                        } else {
+                            "Sem avaliações"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (metrics.workoutModalityCounts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    metrics.workoutModalityCounts.take(3).forEach { (mod, count) ->
+                        StatusPill(
+                            label = "${mod.label}: $count",
+                            containerColor = CobaltAccent.copy(alpha = 0.12f),
+                            contentColor = CobaltAccent
+                        )
+                    }
+                }
+            }
+
+            metrics.recentAssessments.firstOrNull()?.let { latest ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Última avaliação: ${latest.studentName} — ${"%.1f".format(latest.weightKg)} kg • IMC ${"%.1f".format(latest.bmi)} (${bmiClassification(latest.bmi)})",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsRow(
+    onAddStudent: () -> Unit,
+    onAddTransaction: () -> Unit,
+    onAddClass: () -> Unit,
+    onAddWorkout: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        QuickActionButton(
+            icon = Icons.Filled.AddCircle,
+            label = "Aluno",
+            onClick = onAddStudent,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_add_student")
+        )
+        QuickActionButton(
+            icon = Icons.Filled.PointOfSale,
+            label = "Venda",
+            onClick = onAddTransaction,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_add_transaction")
+        )
+        QuickActionButton(
+            icon = Icons.Filled.CalendarMonth,
+            label = "Aula",
+            onClick = onAddClass,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_add_class")
+        )
+        QuickActionButton(
+            icon = Icons.Filled.FitnessCenter,
+            label = "Treino",
+            onClick = onAddWorkout,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("quick_add_workout")
+        )
+    }
+}
+
+@Composable
+private fun QuickActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        tonalElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModalityBreakdownCard(modalityCounts: List<Pair<Modality, Int>>) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Alunos por Modalidade",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            modalityCounts.forEach { (modality, count) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Text(
+                        text = modality.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        color = CobaltAccent.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "$count aluno(s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CobaltAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetentionAlertCard(
+    student: Student,
+    onActivate: () -> Unit,
+    onOpenStudents: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenStudents)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(AmberKinetic.copy(alpha = 0.16f))
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = AmberKinetic
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = student.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudentStatusBadge(student.status)
+                    Text(
+                        text = if (student.checkInsCount == 0L) "0 check-ins" else formatCentsBrl(student.monthlyFeeCents),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Button(
+                onClick = onActivate,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AttachMoney,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Regularizar", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}

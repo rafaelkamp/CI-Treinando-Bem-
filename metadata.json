@@ -1,0 +1,6 @@
+{
+  "name": "Treinando Bem",
+  "description": "Sistema de gestão integrada para o Centro Integrado Treinando Bem: alunos, finanças, comandas, agenda de aulas, prescrição de treinos e avaliações físicas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
