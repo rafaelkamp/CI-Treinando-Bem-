@@ -110,6 +110,53 @@ export interface StudioUser {
   createdByEmail: string
 }
 
+export interface PartnerServiceAttendance {
+  id: string
+  userId: string
+  providerName: string
+  serviceType: string
+  clientName: string
+  serviceDate: string
+  competenceMonth: string
+  timeSlot: string
+  roomOrSpace: string
+  grossAmountCents: number
+  studioSharePercent: number
+  studioFeeCents: number
+  settlementStatus: string
+  notes: string
+}
+
+// [código, rótulo, rótulo curto, espaço padrão, percentual padrão do espaço]
+export const PARTNER_SERVICES = [
+  ['MASSOTERAPIA', 'Massoterapia', 'Massoterapia', 'Sala Massoterapia', 30],
+  ['TREINO_FUNCIONAL', 'Treino Funcional', 'Funcional', 'Arena Funcional', 30],
+  ['MUSCULACAO', 'Musculação', 'Musculação', 'Salão Musculação', 25],
+  ['OUTROS', 'Outros Serviços', 'Outros', 'Espaço Integrado', 30],
+] as const
+
+export type PartnerServiceCode = (typeof PARTNER_SERVICES)[number][0]
+
+export const PARTNER_SETTLEMENT_STATUSES = [
+  ['PENDENTE', 'Repasse Pendente'],
+  ['ACERTADO', 'Repasse Acertado'],
+] as const
+
+export const PAYMENT_METHODS = [
+  ['PIX', 'Pix'],
+  ['CARTAO', 'Cartão'],
+  ['DINHEIRO', 'Dinheiro'],
+  ['BOLETO', 'Boleto'],
+] as const
+
+export function partnerServiceInfo(raw: string) {
+  return PARTNER_SERVICES.find(([code]) => code === raw) ?? PARTNER_SERVICES[0]
+}
+
+export function partnerServiceLabel(raw: string): string {
+  return partnerServiceInfo(raw)[1]
+}
+
 export const MODALITIES = [
   ['MUSCULACAO', 'Musculação'],
   ['FUNCIONAL', 'Funcional'],

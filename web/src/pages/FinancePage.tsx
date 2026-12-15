@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Comanda, FinancialTransaction, Student } from '../types'
-import { formatBRL, normalizeCompetenceMonth, parseBRL } from '../types'
+import type { Comanda, FinancialTransaction, PartnerServiceAttendance, Student } from '../types'
+import { PAYMENT_METHODS, formatBRL, normalizeCompetenceMonth, parseBRL } from '../types'
+import { summarizePartnerAttendances } from '../lib/partners'
 import { EmptyState, FormField, MetricCard, Modal, PageHeader } from '../components/ui'
 
 const CATEGORIES = [
@@ -15,13 +16,6 @@ const CATEGORIES = [
   ['EQUIPAMENTO', 'Equipamento'],
   ['OUTRO', 'Outro'],
 ] as const
-const PAYMENT_METHODS = [
-  ['PIX', 'Pix'],
-  ['CARTAO', 'Cartão'],
-  ['DINHEIRO', 'Dinheiro'],
-  ['BOLETO', 'Boleto'],
-] as const
-
 type SaveTransaction = (id: string | undefined, fields: Record<string, unknown>) => Promise<void>
 type SaveComanda = (id: string | undefined, fields: Record<string, unknown>) => Promise<void>
 
@@ -29,6 +23,7 @@ export function FinancePage({
   transactions,
   comandas,
   students,
+  partnerAttendances,
   onSaveTransaction,
   onDeleteTransaction,
   onSaveComanda,
@@ -36,11 +31,13 @@ export function FinancePage({
   onGenerateTuition,
   tuitionDataReady,
   onDeleteComanda,
+  onOpenPartners,
   onNotify,
 }: {
   transactions: FinancialTransaction[]
   comandas: Comanda[]
   students: Student[]
+  partnerAttendances: PartnerServiceAttendance[]
   onSaveTransaction: SaveTransaction
   onDeleteTransaction: (id: string) => Promise<void>
   onSaveComanda: SaveComanda
@@ -48,6 +45,7 @@ export function FinancePage({
   onGenerateTuition: (competenceMonth: string) => Promise<number>
   tuitionDataReady: boolean
   onDeleteComanda: (id: string) => Promise<void>
+  onOpenPartners: () => void
   onNotify: (message: string, type?: 'success' | 'error') => void
 }) {
   const [tab, setTab] = useState<'transactions' | 'comandas'>('transactions')
@@ -74,6 +72,11 @@ export function FinancePage({
   const pending = transactions.filter((item) => item.status === 'PENDENTE').length
   const openComandas = comandas.filter((comanda) => comanda.status === 'ABERTA')
   const monthLabel = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`
+  const partnerSummary = summarizePartnerAttendances(
+    partnerAttendances.filter(
+      (item) => item.competenceMonth.toLowerCase() === monthLabel.toLowerCase(),
+    ),
+  )
 
   async function submitTuition(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -228,6 +231,34 @@ export function FinancePage({
         <MetricCard detail="No mês selecionado" label="Receitas recebidas" tone="green" value={formatBRL(income)} />
         <MetricCard detail="No mês selecionado" label="Despesas pagas" tone="rose" value={formatBRL(expenses)} />
         <MetricCard detail={`${openComandas.length} comandas abertas`} label="Lançamentos pendentes" tone="amber" value={pending.toString()} />
+      </section>
+
+      <section className="surface-card partner-finance-card">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">SERVIÇOS TERCEIROS · {monthLabel}</p>
+            <h2>Repasses de terceiros</h2>
+          </div>
+          <button className="button button-quiet button-small" onClick={onOpenPartners} type="button">
+            Abrir parceiros
+          </button>
+        </div>
+        <div className="partner-finance-stats">
+          <div>
+            <span>Atendimentos</span>
+            <strong>{partnerSummary.totalAttendances}</strong>
+          </div>
+          <div>
+            <span>Repasse estúdio</span>
+            <strong className="is-green">{formatBRL(partnerSummary.totalStudioFeeCents)}</strong>
+          </div>
+          <div>
+            <span>Pendente</span>
+            <strong className={partnerSummary.pendingStudioFeeCents > 0 ? 'is-amber' : 'is-green'}>
+              {formatBRL(partnerSummary.pendingStudioFeeCents)}
+            </strong>
+          </div>
+        </div>
       </section>
 
       <section className="surface-card">

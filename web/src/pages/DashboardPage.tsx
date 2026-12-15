@@ -3,12 +3,14 @@ import type {
   Comanda,
   FinancialTransaction,
   GymClass,
+  PartnerServiceAttendance,
   PhysicalAssessment,
   Student,
   StudioSession,
   WorkoutPlan,
 } from '../types'
 import { DAYS, formatBRL, labelFor, MODALITIES } from '../types'
+import { currentCompetenceMonth, summarizePartnerAttendances } from '../lib/partners'
 import { EmptyState, MetricCard, PageHeader } from '../components/ui'
 
 export function DashboardPage({
@@ -19,7 +21,10 @@ export function DashboardPage({
   comandas,
   workouts,
   assessments,
+  partnerAttendances,
   onNavigate,
+  onOpenPartners,
+  onQuickAddPartner,
 }: {
   session: StudioSession
   students: Student[]
@@ -28,7 +33,10 @@ export function DashboardPage({
   comandas: Comanda[]
   workouts: WorkoutPlan[]
   assessments: PhysicalAssessment[]
+  partnerAttendances: PartnerServiceAttendance[]
   onNavigate: (page: string) => void
+  onOpenPartners: () => void
+  onQuickAddPartner: () => void
 }) {
   const activeStudents = students.filter((student) => student.status === 'ATIVO')
   const openClasses = classes.filter((gymClass) => gymClass.classStatus !== 'CANCELADA')
@@ -56,6 +64,11 @@ export function DashboardPage({
   const activeModalities = MODALITIES.filter(([key]) =>
     students.some((student) => student.modality === key),
   )
+  const currentMonth = currentCompetenceMonth(today)
+  const monthPartnerAttendances = partnerAttendances.filter(
+    (item) => item.competenceMonth.toLowerCase() === currentMonth.toLowerCase(),
+  )
+  const partnerSummary = summarizePartnerAttendances(monthPartnerAttendances)
 
   return (
     <div className="page-stack">
@@ -115,6 +128,57 @@ export function DashboardPage({
           />
         )}
       </section>
+
+      {session.role !== 'ALUNO' ? (
+        <section className="surface-card partner-shortcut-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">SERVIÇOS TERCEIROS · {currentMonth}</p>
+              <h2>Parceiros e repasses do espaço</h2>
+            </div>
+            <span className="status-pill">{partnerSummary.totalAttendances} atend.</span>
+          </div>
+          <p className="partner-scope-line">Massoterapia • Funcional • Musculação</p>
+          {partnerSummary.byService.length ? (
+            <div className="filter-row partner-shortcut-services">
+              {partnerSummary.byService.map((service) => (
+                <span
+                  className={`status-pill service-pill service-pill-${service.serviceType}`}
+                  key={service.serviceType}
+                >
+                  {service.shortLabel}: {service.count}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="partner-empty-note">
+              Nenhum atendimento de terceiros registrado nesta competência.
+            </p>
+          )}
+          {session.role === 'ADMIN_TOTAL' && partnerSummary.totalAttendances > 0 ? (
+            <div className="partner-shortcut-summary">
+              <div>
+                <span>Repasse estúdio</span>
+                <strong>{formatBRL(partnerSummary.totalStudioFeeCents)}</strong>
+              </div>
+              <div>
+                <span>Pendente acerto</span>
+                <strong className={partnerSummary.pendingStudioFeeCents > 0 ? 'is-pending' : ''}>
+                  {formatBRL(partnerSummary.pendingStudioFeeCents)}
+                </strong>
+              </div>
+            </div>
+          ) : null}
+          <div className="partner-shortcut-actions">
+            <button className="button button-quiet button-small" onClick={onQuickAddPartner} type="button">
+              ＋ Registrar
+            </button>
+            <button className="button button-primary button-small" onClick={onOpenPartners} type="button">
+              Abrir parceiros
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="dashboard-grid">
         <article className="surface-card today-card">

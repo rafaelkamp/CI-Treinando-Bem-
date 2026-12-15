@@ -1,0 +1,85 @@
+name: Web App Build & Firebase Hosting
+
+# O build do app web é sempre validado (lint + build).
+# O deploy para o Firebase Hosting só acontece quando o segredo
+# FIREBASE_SERVICE_ACCOUNT estiver configurado no repositório.
+# Em pushes para main, o deploy roda depois que a release Android termina,
+# garantindo que o web use a mesma versão incrementada pelo app Android.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "firebase.json"
+      - "firestore.rules"
+      - ".github/workflows/web-hosting.yml"
+  workflow_run:
+    workflows:
+      - "Android APK Release"
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-hosting-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_FIRESTORE_DATABASE_ID: ${{ vars.VITE_FIRESTORE_DATABASE_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+      - name: Check Firebase Hosting configuration
+        id: hosting
+        run: |
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Segredo FIREBASE_SERVICE_ACCOUNT não configurado: o build web foi validado, mas o deploy ao Firebase Hosting foi ignorado."
+          fi
+
+      - name: Deploy to Firebase Hosting
+        if: steps.hosting.outputs.ready == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0263030068' }}
+          channelId: live

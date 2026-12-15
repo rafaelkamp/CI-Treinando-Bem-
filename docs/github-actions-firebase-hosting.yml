@@ -1,5 +1,9 @@
 name: Firebase Hosting
 
+# Modelo alternativo de deploy contínuo do app web a cada push em main.
+# O fluxo ativo do repositório é .github/workflows/web-hosting.yml, que faz o
+# deploy depois da release Android para manter a versão do web sincronizada.
+# O deploy só é executado se o segredo FIREBASE_SERVICE_ACCOUNT existir.
 on:
   push:
     branches:
@@ -7,6 +11,7 @@ on:
     paths:
       - "web/**"
       - "firebase.json"
+      - "firestore.rules"
       - "docs/github-actions-firebase-hosting.yml"
   pull_request:
     branches:
@@ -14,6 +19,7 @@ on:
     paths:
       - "web/**"
       - "firebase.json"
+      - "firestore.rules"
       - "docs/github-actions-firebase-hosting.yml"
   workflow_dispatch:
 
@@ -23,6 +29,13 @@ permissions:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_FIRESTORE_DATABASE_ID: ${{ vars.VITE_FIRESTORE_DATABASE_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,29 +58,21 @@ jobs:
       - name: Build
         working-directory: web
         run: npm run build
-        env:
-          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-          VITE_FIRESTORE_DATABASE_ID: ai-studio-android-treinand-d8a5000c-9498-421d-9d64-77a593f70dd3
 
-      - name: Verify Firebase configuration for deployment
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-        env:
-          FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      - name: Check Firebase Hosting configuration
+        id: hosting
         run: |
-          if [ -z "$FIREBASE_API_KEY" ] || [ -z "$FIREBASE_PROJECT_ID" ] || [ -z "$FIREBASE_APP_ID" ]; then
-            echo "::error::Configure VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID and VITE_FIREBASE_APP_ID repository variables."
-            exit 1
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Segredo FIREBASE_SERVICE_ACCOUNT não configurado: o build web foi validado, mas o deploy ao Firebase Hosting foi ignorado."
           fi
 
       - name: Deploy to Firebase Hosting
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        if: steps.hosting.outputs.ready == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          firebaseServiceAccount: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0263030068' }}
           channelId: live

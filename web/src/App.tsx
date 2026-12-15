@@ -4,11 +4,17 @@ import type { User } from 'firebase/auth'
 import { ErrorBanner, LoadingLine } from './components/ui'
 import { missingFirebaseConfig, requireAuth } from './firebase'
 import { closeComandaAndRecordPayment, generateMonthlyTuition, removeWorkspaceRecord, saveWorkspaceRecord, studioUsersCollectionPath, workspaceCollectionPath } from './lib/firestore'
+import {
+  savePartnerAttendance,
+  settlePartnerMonthBatch,
+  togglePartnerSettlement,
+} from './lib/partners'
 import { createGoogleProvider, resolveSession } from './lib/session'
 import { removeStudioUser, saveStudioUser } from './lib/studioUsers'
 import { useDocuments } from './hooks/useDocuments'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
+import { PartnersPage } from './pages/PartnersPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { StudentsPage } from './pages/StudentsPage'
 import { TrainingPage } from './pages/TrainingPage'
@@ -17,6 +23,7 @@ import type {
   Comanda,
   FinancialTransaction,
   GymClass,
+  PartnerServiceAttendance,
   PhysicalAssessment,
   Student,
   StudioSession,
@@ -24,9 +31,10 @@ import type {
   WorkoutPlan,
 } from './types'
 import { ROLE_LABELS, isAdmin } from './types'
+import { APP_VERSION_CODE, APP_VERSION_NAME } from './version'
 import './App.css'
 
-type AppPage = 'overview' | 'students' | 'schedule' | 'training' | 'finance' | 'users'
+type AppPage = 'overview' | 'students' | 'schedule' | 'training' | 'finance' | 'partners' | 'users'
 type Toast = { message: string; type: 'success' | 'error' } | null
 
 const navigation: { id: AppPage; label: string; icon: string }[] = [
@@ -35,6 +43,7 @@ const navigation: { id: AppPage; label: string; icon: string }[] = [
   { id: 'schedule', label: 'Agenda', icon: '▦' },
   { id: 'training', label: 'Treinos', icon: '✦' },
   { id: 'finance', label: 'Financeiro', icon: '◷' },
+  { id: 'partners', label: 'Parceiros', icon: '⇄' },
   { id: 'users', label: 'Usuários', icon: '♧' },
 ]
 
@@ -101,6 +110,7 @@ function ConfiguredApp() {
   const [page, setPage] = useState<AppPage>('overview')
   const [toast, setToast] = useState<Toast>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [partnerQuickAdd, setPartnerQuickAdd] = useState(false)
   const auth = useMemo(() => requireAuth(), [])
 
   useEffect(() => {
@@ -170,6 +180,10 @@ function ConfiguredApp() {
     isReady ? workspaceCollectionPath(ownerUid, 'assessments') : [],
     isReady,
   )
+  const partnerAttendancesState = useDocuments<PartnerServiceAttendance>(
+    isReady ? workspaceCollectionPath(ownerUid, 'partner_attendances') : [],
+    isReady && session?.role !== 'ALUNO',
+  )
   const usersState = useDocuments<StudioUser>(
     studioUsersCollectionPath(),
     isReady && isAdmin(session!.role),
@@ -185,6 +199,7 @@ function ConfiguredApp() {
     comandasState.error,
     workoutsState.error,
     assessmentsState.error,
+    partnerAttendancesState.error,
     usersState.error,
   ].filter(Boolean)
   const dataLoading = [
@@ -194,6 +209,7 @@ function ConfiguredApp() {
     comandasState.loading,
     workoutsState.loading,
     assessmentsState.loading,
+    partnerAttendancesState.loading,
     usersState.loading,
   ].some(Boolean)
 
@@ -213,6 +229,7 @@ function ConfiguredApp() {
     try {
       await signOut(auth)
       setPage('overview')
+      setPartnerQuickAdd(false)
       setMobileMenuOpen(false)
     } catch (error) {
       notify(getErrorMessage(error), 'error')
@@ -234,6 +251,7 @@ function ConfiguredApp() {
   }
 
   function navigate(nextPage: AppPage) {
+    if (nextPage !== 'partners') setPartnerQuickAdd(false)
     setPage(nextPage)
     setMobileMenuOpen(false)
   }
@@ -275,7 +293,7 @@ function ConfiguredApp() {
   }
 
   const visibleNavigation = navigation.filter(({ id }) => {
-    if (id === 'students') return session.role !== 'ALUNO'
+    if (id === 'students' || id === 'partners') return session.role !== 'ALUNO'
     if (id === 'finance' || id === 'users') return isAdmin(session.role)
     return true
   })
@@ -306,6 +324,7 @@ function ConfiguredApp() {
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-help"><span>✦</span><p><strong>Treino com propósito.</strong><small>Seu espaço, seu ritmo.</small></p></div>
+          <div className="sidebar-version">Versão {APP_VERSION_NAME} · build {APP_VERSION_CODE}</div>
           <button className="user-menu" onClick={() => void logout()} title="Sair da conta" type="button">
             <span className="avatar avatar-lilac">{session.displayName.slice(0, 1).toUpperCase()}</span>
             <span className="user-menu-text"><strong>{session.displayName}</strong><small>{ROLE_LABELS[session.role]}</small></span>
@@ -332,6 +351,12 @@ function ConfiguredApp() {
               classes={classesState.items}
               comandas={comandasState.items}
               onNavigate={(target) => navigate(target as AppPage)}
+              onOpenPartners={() => navigate('partners')}
+              onQuickAddPartner={() => {
+                setPartnerQuickAdd(true)
+                navigate('partners')
+              }}
+              partnerAttendances={partnerAttendancesState.items}
               session={session}
               students={studentsState.items}
               transactions={transactionsState.items}
@@ -376,11 +401,39 @@ function ConfiguredApp() {
               onDeleteTransaction={(id) => deleteRecord('transactions', id)}
               onNotify={notify}
               onGenerateTuition={(month) => generateMonthlyTuition(session.workspaceOwnerUid, studentsState.items, transactionsState.items, month)}
+              onOpenPartners={() => navigate('partners')}
               onSaveComanda={(id, fields) => saveRecord('comandas', id, fields)}
               onSaveTransaction={(id, fields) => saveRecord('transactions', id, fields)}
+              partnerAttendances={partnerAttendancesState.items}
               students={studentsState.items}
               tuitionDataReady={!studentsState.loading && !transactionsState.loading}
               transactions={transactionsState.items}
+            />
+          ) : null}
+          {page === 'partners' && session.role !== 'ALUNO' ? (
+            <PartnersPage
+              attendances={partnerAttendancesState.items}
+              loading={partnerAttendancesState.loading}
+              onDeleteAttendance={(id) => deleteRecord('partner_attendances', id)}
+              onNotify={notify}
+              onSaveAttendance={(id, input) =>
+                savePartnerAttendance(session.workspaceOwnerUid, id, input, isAdmin(session.role))
+              }
+              onSettleBatch={(month, provider, recordInCashFlow, method) =>
+                settlePartnerMonthBatch(
+                  session.workspaceOwnerUid,
+                  partnerAttendancesState.items,
+                  month,
+                  provider,
+                  recordInCashFlow,
+                  method,
+                )
+              }
+              onStartWithNewFormHandled={() => setPartnerQuickAdd(false)}
+              onToggleSettlement={(attendance) => togglePartnerSettlement(session.workspaceOwnerUid, attendance)}
+              startWithNewForm={partnerQuickAdd}
+              students={studentsState.items}
+              session={session}
             />
           ) : null}
           {page === 'users' && isAdmin(session.role) ? (
