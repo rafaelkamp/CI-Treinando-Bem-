@@ -99,6 +99,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.AppUpdateManagerHelper
 import com.example.data.AppUpdatePreferences
+import com.example.data.GitHubApkDownloadStatus
+import com.example.data.GitHubApkDownloader
+import com.example.data.GitHubApkInstallResult
 import com.example.data.GitHubUpdateStatus
 import com.example.data.GymClass
 import com.example.data.PlayUpdateStatus
@@ -126,9 +129,11 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val ROUTE_DASHBOARD = "dashboard"
 const val ROUTE_STUDENTS = "students"
@@ -381,6 +386,10 @@ fun StudioAppShell(session: ResolvedSession) {
     val autoUpdateSettings by viewModel.autoUpdateSettings.collectAsStateWithLifecycle()
     val playUpdateStatus by appUpdateHelper.status.collectAsStateWithLifecycle()
     val githubUpdateStatus by viewModel.githubUpdateStatus.collectAsStateWithLifecycle()
+    val githubApkDownloader = remember(context) { GitHubApkDownloader(context) }
+    var githubApkDownloadStatus by remember(githubApkDownloader) {
+        mutableStateOf(githubApkDownloader.currentStatus())
+    }
     val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
 
     val canManageUsers = viewModel.baseRole.canManageUsers
@@ -415,6 +424,7 @@ fun StudioAppShell(session: ResolvedSession) {
     var editingWorkout by remember { mutableStateOf<WorkoutPlan?>(null) }
     var showUpdateSheet by remember { mutableStateOf(false) }
     var autoOpenedGitHubTag by remember { mutableStateOf<String?>(null) }
+    var autoStartedGitHubTag by remember { mutableStateOf<String?>(null) }
 
     val hasAppUpdateAvailable = playUpdateStatus is PlayUpdateStatus.Available ||
         playUpdateStatus is PlayUpdateStatus.Downloaded ||
@@ -451,15 +461,86 @@ fun StudioAppShell(session: ResolvedSession) {
         }
     }
 
-    LaunchedEffect(githubUpdateStatus, autoUpdateSettings.autoUpdateEnabled, autoUpdateSettings.dismissedReleaseTag) {
+    fun downloadAvailableGitHubUpdate() {
+        val release = (githubUpdateStatus as? GitHubUpdateStatus.UpdateAvailable)?.release ?: return
+        scope.launch {
+            githubApkDownloadStatus = withContext(Dispatchers.IO) {
+                githubApkDownloader.startDownload(
+                    release = release,
+                    wifiOnly = autoUpdateSettings.wifiOnlyUpdates
+                )
+            }
+        }
+    }
+
+    fun installDownloadedGitHubUpdate() {
+        val downloadId = githubApkDownloadStatus.downloadId ?: return
+        when (val result = githubApkDownloader.install(downloadId)) {
+            GitHubApkInstallResult.Started -> Unit
+            GitHubApkInstallResult.PermissionRequired -> {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Permita instalações por esta fonte nas configurações e toque em Instalar novamente."
+                    )
+                }
+            }
+            is GitHubApkInstallResult.Failed -> {
+                scope.launch { snackbarHostState.showSnackbar(result.message) }
+            }
+        }
+    }
+
+    LaunchedEffect(
+        githubUpdateStatus,
+        autoUpdateSettings.autoUpdateEnabled,
+        autoUpdateSettings.wifiOnlyUpdates,
+        autoUpdateSettings.dismissedReleaseTag
+    ) {
         val available = githubUpdateStatus as? GitHubUpdateStatus.UpdateAvailable ?: return@LaunchedEffect
+        githubApkDownloadStatus = withContext(Dispatchers.IO) {
+            githubApkDownloader.statusForRelease(available.release.tagName)
+        }
         if (!appUpdateHelper.installedFromPlayStore &&
             autoUpdateSettings.autoUpdateEnabled &&
-            autoUpdateSettings.dismissedReleaseTag != available.release.tagName &&
-            autoOpenedGitHubTag != available.release.tagName
+            autoUpdateSettings.dismissedReleaseTag != available.release.tagName
         ) {
-            autoOpenedGitHubTag = available.release.tagName
-            showUpdateSheet = true
+            val networkSuitable = appUpdatePreferences.isNetworkSuitableForAutoUpdate(
+                wifiOnly = autoUpdateSettings.wifiOnlyUpdates
+            )
+            if (networkSuitable && autoStartedGitHubTag != available.release.tagName) {
+                val downloadStatus = withContext(Dispatchers.IO) {
+                    githubApkDownloader.startDownload(
+                        release = available.release,
+                        wifiOnly = autoUpdateSettings.wifiOnlyUpdates
+                    )
+                }
+                githubApkDownloadStatus = downloadStatus
+                autoStartedGitHubTag = if (downloadStatus is GitHubApkDownloadStatus.Failed) {
+                    null
+                } else {
+                    available.release.tagName
+                }
+            }
+            if (autoOpenedGitHubTag != available.release.tagName) {
+                autoOpenedGitHubTag = available.release.tagName
+                showUpdateSheet = true
+            }
+        }
+    }
+
+    LaunchedEffect(githubApkDownloadStatus.downloadId) {
+        val downloadId = githubApkDownloadStatus.downloadId ?: return@LaunchedEffect
+        while (isActive) {
+            val status = withContext(Dispatchers.IO) {
+                githubApkDownloader.queryStatus(downloadId)
+            }
+            githubApkDownloadStatus = status
+            if (status !is GitHubApkDownloadStatus.Waiting &&
+                status !is GitHubApkDownloadStatus.Downloading
+            ) {
+                break
+            }
+            delay(1_000L)
         }
     }
 
@@ -629,9 +710,12 @@ fun StudioAppShell(session: ResolvedSession) {
                     AppUpdateBanner(
                         playStatus = playUpdateStatus,
                         githubStatus = githubUpdateStatus,
+                        githubApkDownloadStatus = githubApkDownloadStatus,
                         dismissedVersionCode = autoUpdateSettings.dismissedVersionCode,
                         dismissedReleaseTag = autoUpdateSettings.dismissedReleaseTag,
                         onCheckOrOpenSheet = { showUpdateSheet = true },
+                        onDownloadGitHubUpdate = { downloadAvailableGitHubUpdate() },
+                        onInstallGitHubUpdate = { installDownloadedGitHubUpdate() },
                         onInstallPlayDownloaded = { appUpdateHelper.completeFlexibleUpdate() },
                         onStartPlayUpdate = { available ->
                             appUpdateHelper.startUpdateFlow(
@@ -882,6 +966,7 @@ fun StudioAppShell(session: ResolvedSession) {
             settings = autoUpdateSettings,
             playStatus = playUpdateStatus,
             githubStatus = githubUpdateStatus,
+            githubApkDownloadStatus = githubApkDownloadStatus,
             installedFromPlayStore = appUpdateHelper.installedFromPlayStore,
             onToggleAutoUpdate = { enabled ->
                 viewModel.setAutoUpdateEnabled(enabled)
@@ -904,6 +989,8 @@ fun StudioAppShell(session: ResolvedSession) {
                 )
             },
             onCompletePlayUpdate = { appUpdateHelper.completeFlexibleUpdate() },
+            onDownloadGitHubUpdate = { downloadAvailableGitHubUpdate() },
+            onInstallGitHubUpdate = { installDownloadedGitHubUpdate() },
             onDismiss = { showUpdateSheet = false }
         )
     }

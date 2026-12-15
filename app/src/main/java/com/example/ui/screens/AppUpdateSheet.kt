@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AutoUpdateSettings
+import com.example.data.GitHubApkDownloadStatus
 import com.example.data.GITHUB_OWNER
 import com.example.data.GITHUB_REPO
 import com.example.data.GITHUB_REPO_URL
@@ -77,9 +78,12 @@ import java.util.Locale
 fun AppUpdateBanner(
     playStatus: PlayUpdateStatus,
     githubStatus: GitHubUpdateStatus,
+    githubApkDownloadStatus: GitHubApkDownloadStatus,
     dismissedVersionCode: Int,
     dismissedReleaseTag: String,
     onCheckOrOpenSheet: () -> Unit,
+    onDownloadGitHubUpdate: () -> Unit,
+    onInstallGitHubUpdate: () -> Unit,
     onInstallPlayDownloaded: () -> Unit,
     onStartPlayUpdate: (PlayUpdateStatus.Available) -> Unit,
     onDismiss: (Int) -> Unit,
@@ -231,6 +235,25 @@ fun AppUpdateBanner(
             dismissedReleaseTag != githubStatus.release.tagName -> {
             val release = githubStatus.release
             val targetUrl = release.apkDownloadUrl ?: release.htmlUrl
+            val downloadAction = when (githubApkDownloadStatus) {
+                is GitHubApkDownloadStatus.Downloaded -> onInstallGitHubUpdate
+                is GitHubApkDownloadStatus.Waiting,
+                is GitHubApkDownloadStatus.Downloading -> onCheckOrOpenSheet
+                else -> if (release.apkDownloadUrl != null) {
+                    onDownloadGitHubUpdate
+                } else {
+                    { openExternalUrl(context, targetUrl) }
+                }
+            }
+            val downloadLabel = when (val status = githubApkDownloadStatus) {
+                is GitHubApkDownloadStatus.Waiting -> "Aguardando download"
+                is GitHubApkDownloadStatus.Downloading ->
+                    "Baixando ${(status.progressFraction * 100).toInt().coerceIn(0, 100)}%"
+                is GitHubApkDownloadStatus.Downloaded -> "Instalar"
+                is GitHubApkDownloadStatus.Failed -> "Tentar novamente"
+                GitHubApkDownloadStatus.Idle ->
+                    if (release.apkDownloadUrl != null) "Baixar APK" else "Abrir"
+            }
             Surface(
                 color = EmeraldPrimary.copy(alpha = 0.14f),
                 modifier = modifier
@@ -265,15 +288,12 @@ fun AppUpdateBanner(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(
-                            onClick = { openExternalUrl(context, targetUrl) },
+                            onClick = downloadAction,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             modifier = Modifier.testTag("banner_download_github_apk_button")
                         ) {
-                            Text(
-                                text = if (release.apkDownloadUrl != null) "Baixar APK" else "Abrir",
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Text(text = downloadLabel, style = MaterialTheme.typography.labelMedium)
                         }
                         IconButton(
                             onClick = { onDismissGitHub(release.tagName) },
@@ -298,12 +318,15 @@ fun AppUpdateSheet(
     settings: AutoUpdateSettings,
     playStatus: PlayUpdateStatus,
     githubStatus: GitHubUpdateStatus,
+    githubApkDownloadStatus: GitHubApkDownloadStatus,
     installedFromPlayStore: Boolean,
     onToggleAutoUpdate: (Boolean) -> Unit,
     onToggleWifiOnly: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
     onStartPlayUpdate: (PlayUpdateStatus.Available) -> Unit,
     onCompletePlayUpdate: () -> Unit,
+    onDownloadGitHubUpdate: () -> Unit,
+    onInstallGitHubUpdate: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -501,21 +524,89 @@ fun AppUpdateSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Button(
-                                    onClick = { openExternalUrl(context, downloadTarget) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("download_github_apk_button")
-                                ) {
-                                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = if (release.apkDownloadUrl != null) {
-                                            "Baixar APK (${release.tagName})"
-                                        } else {
-                                            "Abrir Release no GitHub"
+                                when {
+                                    release.apkDownloadUrl == null -> {
+                                        Button(
+                                            onClick = { openExternalUrl(context, downloadTarget) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("download_github_apk_button")
+                                        ) {
+                                            Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Abrir Release no GitHub")
                                         }
-                                    )
+                                    }
+
+                                    githubApkDownloadStatus is GitHubApkDownloadStatus.Waiting -> {
+                                        Text(
+                                            text = githubApkDownloadStatus.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    githubApkDownloadStatus is GitHubApkDownloadStatus.Downloading -> {
+                                        val pct = (githubApkDownloadStatus.progressFraction * 100).toInt().coerceIn(0, 100)
+                                        Text(
+                                            text = "Baixando APK automaticamente ($pct%)...",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { githubApkDownloadStatus.progressFraction },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
+                                    githubApkDownloadStatus is GitHubApkDownloadStatus.Downloaded -> {
+                                        Text(
+                                            text = "APK baixado. O Android solicitará confirmação para instalar.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Button(
+                                            onClick = onInstallGitHubUpdate,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("install_github_apk_button")
+                                        ) {
+                                            Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Instalar atualização")
+                                        }
+                                    }
+
+                                    githubApkDownloadStatus is GitHubApkDownloadStatus.Failed -> {
+                                        Text(
+                                            text = githubApkDownloadStatus.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        Button(
+                                            onClick = onDownloadGitHubUpdate,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("download_github_apk_button")
+                                        ) {
+                                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Tentar baixar novamente")
+                                        }
+                                    }
+
+                                    else -> {
+                                        Button(
+                                            onClick = onDownloadGitHubUpdate,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("download_github_apk_button")
+                                        ) {
+                                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Baixar APK (${release.tagName})")
+                                        }
+                                    }
                                 }
                                 OutlinedButton(
                                     onClick = { openExternalUrl(context, release.htmlUrl) },
@@ -581,7 +672,7 @@ fun AppUpdateSheet(
                                     )
                                 }
                                 val statusSubtitle = buildString {
-                                    append("Sempre que uma nova versão for enviada ao repositório $GITHUB_OWNER/$GITHUB_REPO e publicada em Releases, o aplicativo detectará o novo APK automaticamente para download. ")
+                                    append("O aplicativo verifica novas Releases do GitHub e baixa o APK automaticamente quando a atualização automática está ativa. A instalação depende da confirmação do Android. ")
                                     if (settings.lastCheckedAtMillis > 0L) {
                                         val fmt = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
                                         append("Última verificação: ${fmt.format(Date(settings.lastCheckedAtMillis))}.")
