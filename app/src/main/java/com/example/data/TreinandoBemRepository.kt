@@ -31,7 +31,7 @@ class TreinandoBemRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Usuário precisa estar autenticado com Google.")
+            ?: throw IllegalStateException("Usuário precisa estar autenticado.")
     }
 
     private fun requireWorkspaceUid(workspaceOwnerUid: String): String {

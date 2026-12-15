@@ -116,6 +116,7 @@ import com.example.data.TreinandoBemRepository
 import com.example.data.UserRole
 import com.example.data.WorkoutPlan
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.EmailVerificationScreen
 import com.example.ui.auth.signOut
 import com.example.ui.screens.AppUpdateBanner
 import com.example.ui.screens.AppUpdateSheet
@@ -194,9 +195,13 @@ fun AppContent() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var emailVerified by remember {
+        mutableStateOf(Firebase.auth.currentUser?.isEmailVerified == true)
+    }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            emailVerified = auth.currentUser?.isEmailVerified == true
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
@@ -205,7 +210,22 @@ fun AppContent() {
     val user = currentUser
     if (user == null) {
         AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+                emailVerified = Firebase.auth.currentUser?.isEmailVerified == true
+            }
+        )
+    } else if (!emailVerified) {
+        EmailVerificationScreen(
+            email = user.email.orEmpty(),
+            onVerified = {
+                currentUser = Firebase.auth.currentUser
+                emailVerified = true
+            },
+            onSignOut = {
+                currentUser = null
+                emailVerified = false
+            }
         )
     } else {
         val uid = user.uid

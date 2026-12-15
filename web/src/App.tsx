@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { ErrorBanner, LoadingLine } from './components/ui'
@@ -9,7 +10,16 @@ import {
   settlePartnerMonthBatch,
   togglePartnerSettlement,
 } from './lib/partners'
-import { createGoogleProvider, resolveSession } from './lib/session'
+import {
+  authErrorMessage,
+  createGoogleProvider,
+  loginWithEmail,
+  refreshEmailVerification,
+  registerWithEmail,
+  requestPasswordReset,
+  resendVerificationEmail,
+  resolveSession,
+} from './lib/session'
 import { removeStudioUser, saveStudioUser } from './lib/studioUsers'
 import { useDocuments } from './hooks/useDocuments'
 import { DashboardPage } from './pages/DashboardPage'
@@ -67,14 +77,76 @@ function SetupScreen() {
 }
 
 function LoginScreen({
-  onLogin,
+  onGoogleLogin,
+  onEmailLogin,
+  onEmailSignUp,
+  onPasswordReset,
   error,
+  notice,
   busy,
 }: {
-  onLogin: () => void
+  onGoogleLogin: () => void
+  onEmailLogin: (email: string, password: string) => void
+  onEmailSignUp: (name: string, email: string, password: string) => void
+  onPasswordReset: (email: string) => void
   error: string | null
+  notice: string | null
   busy: boolean
 }) {
+  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [localError, setLocalError] = useState<string | null>(null)
+
+  function changeMode(nextMode: 'login' | 'signup') {
+    setMode(nextMode)
+    setLocalError(null)
+    setConfirmPassword('')
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setLocalError('Informe um endereço de e-mail válido.')
+      return
+    }
+    if (!password) {
+      setLocalError('Informe a senha.')
+      return
+    }
+    if (mode === 'signup') {
+      if (password.length < 6) {
+        setLocalError('A senha deve ter pelo menos 6 caracteres.')
+        return
+      }
+      if (password !== confirmPassword) {
+        setLocalError('As senhas não coincidem.')
+        return
+      }
+    }
+    setLocalError(null)
+    if (mode === 'login') {
+      onEmailLogin(cleanEmail, password)
+    } else {
+      onEmailSignUp(name.trim(), cleanEmail, password)
+    }
+  }
+
+  function handlePasswordReset() {
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setLocalError('Informe seu e-mail acima para recuperar a senha.')
+      return
+    }
+    setLocalError(null)
+    onPasswordReset(cleanEmail)
+  }
+
+  const displayedError = localError ?? error
+
   return (
     <main className="login-screen">
       <div className="login-decoration decoration-one" />
@@ -84,8 +156,112 @@ function LoginScreen({
         <p className="eyebrow">TREINANDO BEM · GESTÃO INTEGRADA</p>
         <h1>Seu espaço,<br /><span>em movimento.</span></h1>
         <p className="login-description">Acompanhe alunos, aulas e evolução em uma experiência simples e conectada.</p>
-        {error ? <ErrorBanner message={error} /> : null}
-        <button className="google-login" disabled={busy} onClick={onLogin} type="button">
+        {displayedError ? <ErrorBanner message={displayedError} /> : null}
+        {notice ? <div className="login-notice" role="status">{notice}</div> : null}
+
+        <div className="login-tabs" role="tablist" aria-label="Formas de acesso">
+          <button
+            aria-selected={mode === 'login'}
+            className={mode === 'login' ? 'login-tab is-active' : 'login-tab'}
+            disabled={busy}
+            onClick={() => changeMode('login')}
+            role="tab"
+            type="button"
+          >
+            Entrar
+          </button>
+          <button
+            aria-selected={mode === 'signup'}
+            className={mode === 'signup' ? 'login-tab is-active' : 'login-tab'}
+            disabled={busy}
+            onClick={() => changeMode('signup')}
+            role="tab"
+            type="button"
+          >
+            Criar conta
+          </button>
+        </div>
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          {mode === 'signup' ? (
+            <label className="login-field">
+              <span>Nome (opcional)</span>
+              <input
+                autoComplete="name"
+                disabled={busy}
+                maxLength={80}
+                onChange={(event) => {
+                  setLocalError(null)
+                  setName(event.target.value)
+                }}
+                placeholder="Seu nome"
+                value={name}
+              />
+            </label>
+          ) : null}
+          <label className="login-field">
+            <span>E-mail</span>
+            <input
+              autoComplete="email"
+              disabled={busy}
+              inputMode="email"
+              onChange={(event) => {
+                setLocalError(null)
+                setEmail(event.target.value)
+              }}
+              placeholder="voce@exemplo.com"
+              type="email"
+              value={email}
+            />
+          </label>
+          <label className="login-field">
+            <span>Senha</span>
+            <input
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              disabled={busy}
+              minLength={6}
+              onChange={(event) => {
+                setLocalError(null)
+                setPassword(event.target.value)
+              }}
+              placeholder="Mínimo de 6 caracteres"
+              type="password"
+              value={password}
+            />
+          </label>
+          {mode === 'signup' ? (
+            <label className="login-field">
+              <span>Confirmar senha</span>
+              <input
+                autoComplete="new-password"
+                disabled={busy}
+                onChange={(event) => {
+                  setLocalError(null)
+                  setConfirmPassword(event.target.value)
+                }}
+                placeholder="Repita a senha"
+                type="password"
+                value={confirmPassword}
+              />
+            </label>
+          ) : null}
+          <button className="button button-primary login-submit" disabled={busy} type="submit">
+            {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar com e-mail' : 'Criar conta'}
+          </button>
+          {mode === 'login' ? (
+            <div className="login-links">
+              <button className="text-button" disabled={busy} onClick={handlePasswordReset} type="button">
+                Esqueci minha senha
+              </button>
+            </div>
+          ) : (
+            <p className="login-form-hint">Ao criar a conta, enviaremos um link para confirmar seu e-mail.</p>
+          )}
+        </form>
+
+        <div className="login-divider"><span>ou continuar com</span></div>
+
+        <button className="google-login" disabled={busy} onClick={onGoogleLogin} type="button">
           <svg aria-hidden="true" height="19" viewBox="0 0 48 48" width="19">
             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
             <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.64 5.92c4.46-4.12 7.13-10.2 7.13-17.57z" />
@@ -94,7 +270,53 @@ function LoginScreen({
           </svg>
           {busy ? 'Conectando…' : 'Continuar com Google'}
         </button>
-        <p className="login-footnote">Use uma conta Google verificada e autorizada pelo administrador.</p>
+        <p className="login-footnote">Use Google ou e-mail e senha. Contas da equipe precisam estar autorizadas pelo administrador.</p>
+      </section>
+      <div className="login-footer"><span>Treinando Bem</span><span>Movimento que transforma.</span></div>
+    </main>
+  )
+}
+
+function VerifyEmailScreen({
+  email,
+  error,
+  notice,
+  busy,
+  onCheck,
+  onResend,
+  onLogout,
+}: {
+  email: string
+  error: string | null
+  notice: string | null
+  busy: boolean
+  onCheck: () => void
+  onResend: () => void
+  onLogout: () => void
+}) {
+  return (
+    <main className="login-screen">
+      <div className="login-decoration decoration-one" />
+      <div className="login-decoration decoration-two" />
+      <section className="login-card verify-card">
+        <div className="brand-mark brand-mark-large">TB</div>
+        <p className="eyebrow">CONFIRMAÇÃO DE E-MAIL</p>
+        <h1>Confirme seu e-mail.</h1>
+        <p className="login-description">
+          Enviamos um link de confirmação para <strong>{email}</strong>. Abra a caixa de entrada
+          (verifique também o spam), clique no link e depois confirme abaixo.
+        </p>
+        {error ? <ErrorBanner message={error} /> : null}
+        {notice ? <div className="login-notice" role="status">{notice}</div> : null}
+        <button className="button button-primary login-submit" disabled={busy} onClick={onCheck} type="button">
+          {busy ? 'Verificando…' : 'Já confirmei'}
+        </button>
+        <button className="button button-quiet login-submit" disabled={busy} onClick={onResend} type="button">
+          Reenviar e-mail de confirmação
+        </button>
+        <button className="text-button login-switch" disabled={busy} onClick={onLogout} type="button">
+          Sair / usar outra conta
+        </button>
       </section>
       <div className="login-footer"><span>Treinando Bem</span><span>Movimento que transforma.</span></div>
     </main>
@@ -107,6 +329,7 @@ function ConfiguredApp() {
   const [authLoading, setAuthLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [page, setPage] = useState<AppPage>('overview')
   const [toast, setToast] = useState<Toast>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -121,6 +344,10 @@ function ConfiguredApp() {
       setUser(nextUser)
       setSession(null)
       if (!nextUser) {
+        setAuthLoading(false)
+        return
+      }
+      if (!nextUser.emailVerified) {
         setAuthLoading(false)
         return
       }
@@ -213,15 +440,103 @@ function ConfiguredApp() {
     usersState.loading,
   ].some(Boolean)
 
-  async function login() {
+  async function loginWithGoogle() {
     setBusy(true)
     setAuthError(null)
+    setNotice(null)
     try {
       await signInWithPopup(auth, createGoogleProvider())
     } catch (error) {
-      setAuthError(getErrorMessage(error))
+      setAuthError(authErrorMessage(error))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function loginWithEmailPassword(email: string, password: string) {
+    setBusy(true)
+    setAuthError(null)
+    setNotice(null)
+    try {
+      await loginWithEmail(auth, email, password)
+    } catch (error) {
+      setAuthError(authErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signUpWithEmail(name: string, email: string, password: string) {
+    setBusy(true)
+    setAuthError(null)
+    setNotice(null)
+    try {
+      await registerWithEmail(auth, name, email, password)
+      setNotice('Conta criada! Enviamos um link de confirmação para o seu e-mail.')
+    } catch (error) {
+      setAuthError(authErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendPasswordReset(email: string) {
+    setBusy(true)
+    setAuthError(null)
+    setNotice(null)
+    try {
+      await requestPasswordReset(auth, email)
+      setNotice('Enviamos um e-mail com o link para redefinir sua senha.')
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? (error as { code?: unknown }).code
+          : ''
+      if (code === 'auth/user-not-found') {
+        setNotice('Se este e-mail estiver cadastrado, enviaremos o link para redefinir sua senha.')
+      } else {
+        setAuthError(authErrorMessage(error))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resendVerification() {
+    if (!user) return
+    setBusy(true)
+    setAuthError(null)
+    setNotice(null)
+    try {
+      await resendVerificationEmail(user)
+      setNotice('Enviamos um novo link de confirmação para o seu e-mail.')
+    } catch (error) {
+      setAuthError(authErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function checkVerification() {
+    if (!user) return
+    setBusy(true)
+    setAuthError(null)
+    setNotice(null)
+    try {
+      const verified = await refreshEmailVerification(user)
+      if (!verified) {
+        setNotice('Ainda não identificamos a confirmação. Abra o link do e-mail e tente novamente.')
+        return
+      }
+      setAuthLoading(true)
+      const resolved = await resolveSession(user)
+      setSession(resolved)
+    } catch (error) {
+      setAuthError(authErrorMessage(error))
+    } finally {
+      setBusy(false)
+      setAuthLoading(false)
+      setUser(auth.currentUser)
     }
   }
 
@@ -231,6 +546,8 @@ function ConfiguredApp() {
       setPage('overview')
       setPartnerQuickAdd(false)
       setMobileMenuOpen(false)
+      setNotice(null)
+      setAuthError(null)
     } catch (error) {
       notify(getErrorMessage(error), 'error')
     }
@@ -261,7 +578,31 @@ function ConfiguredApp() {
   }
 
   if (!user) {
-    return <LoginScreen busy={busy} error={authError} onLogin={() => void login()} />
+    return (
+      <LoginScreen
+        busy={busy}
+        error={authError}
+        notice={notice}
+        onEmailLogin={(email, password) => void loginWithEmailPassword(email, password)}
+        onEmailSignUp={(name, email, password) => void signUpWithEmail(name, email, password)}
+        onGoogleLogin={() => void loginWithGoogle()}
+        onPasswordReset={(email) => void sendPasswordReset(email)}
+      />
+    )
+  }
+
+  if (!session && !user.emailVerified) {
+    return (
+      <VerifyEmailScreen
+        busy={busy}
+        email={user.email ?? ''}
+        error={authError}
+        notice={notice}
+        onCheck={() => void checkVerification()}
+        onLogout={() => void logout()}
+        onResend={() => void resendVerification()}
+      />
+    )
   }
 
   if (!session) {
