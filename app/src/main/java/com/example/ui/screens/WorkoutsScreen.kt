@@ -79,6 +79,7 @@ import com.example.ui.viewmodel.UiState
 fun WorkoutsScreen(
     workoutsState: UiState<List<WorkoutPlan>>,
     assessmentsState: UiState<List<PhysicalAssessment>>,
+    canEditWorkouts: Boolean,
     showWorkoutDialog: Boolean,
     editingWorkout: WorkoutPlan?,
     onOpenAddWorkout: () -> Unit,
@@ -98,23 +99,25 @@ fun WorkoutsScreen(
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (selectedSegment == 0) {
-                        onOpenAddWorkout()
-                    } else {
-                        editingAssessment = null
-                        showAssessmentDialog = true
-                    }
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("workouts_add_fab")
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = if (selectedSegment == 0) "Novo Treino" else "Nova Avaliação"
-                )
+            if (canEditWorkouts) {
+                FloatingActionButton(
+                    onClick = {
+                        if (selectedSegment == 0) {
+                            onOpenAddWorkout()
+                        } else {
+                            editingAssessment = null
+                            showAssessmentDialog = true
+                        }
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("workouts_add_fab")
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = if (selectedSegment == 0) "Novo Treino" else "Nova Avaliação"
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -180,9 +183,13 @@ fun WorkoutsScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.FitnessCenter,
                                     title = "Nenhum treino prescrito",
-                                    subtitle = "Crie fichas de hipertrofia, WODs, funcional ou reabilitação para seus alunos.",
-                                    actionLabel = "Prescrever Treino",
-                                    onActionClick = onOpenAddWorkout
+                                    subtitle = if (canEditWorkouts) {
+                                        "Crie fichas de hipertrofia, WODs, funcional ou reabilitação para seus alunos."
+                                    } else {
+                                        "Os treinos e WODs publicados pelos professores aparecerão aqui."
+                                    },
+                                    actionLabel = if (canEditWorkouts) "Prescrever Treino" else null,
+                                    onActionClick = if (canEditWorkouts) onOpenAddWorkout else null
                                 )
                             }
                         } else {
@@ -193,6 +200,7 @@ fun WorkoutsScreen(
                                 items(filtered, key = { it.id }) { workout ->
                                     WorkoutCard(
                                         workout = workout,
+                                        canEditWorkouts = canEditWorkouts,
                                         onEdit = { onOpenEditWorkout(workout) },
                                         onDelete = { onDeleteWorkout(workout.id) }
                                     )
@@ -211,12 +219,18 @@ fun WorkoutsScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.MonitorWeight,
                                     title = "Nenhuma avaliação física",
-                                    subtitle = "Registre peso, estatura, % de gordura e circunferência abdominal com cálculo automático de IMC.",
-                                    actionLabel = "Nova Avaliação",
-                                    onActionClick = {
-                                        editingAssessment = null
-                                        showAssessmentDialog = true
-                                    }
+                                    subtitle = if (canEditWorkouts) {
+                                        "Registre peso, estatura, % de gordura e circunferência abdominal com cálculo automático de IMC."
+                                    } else {
+                                        "Suas avaliações físicas registradas pelos profissionais aparecerão aqui."
+                                    },
+                                    actionLabel = if (canEditWorkouts) "Nova Avaliação" else null,
+                                    onActionClick = if (canEditWorkouts) {
+                                        {
+                                            editingAssessment = null
+                                            showAssessmentDialog = true
+                                        }
+                                    } else null
                                 )
                             }
                         } else {
@@ -227,6 +241,7 @@ fun WorkoutsScreen(
                                 items(assessmentsState.data, key = { it.id }) { assessment ->
                                     AssessmentCard(
                                         assessment = assessment,
+                                        canEditWorkouts = canEditWorkouts,
                                         onEdit = {
                                             editingAssessment = assessment
                                             showAssessmentDialog = true
@@ -242,7 +257,7 @@ fun WorkoutsScreen(
         }
     }
 
-    if (showWorkoutDialog) {
+    if (showWorkoutDialog && canEditWorkouts) {
         WorkoutFormDialog(
             initial = editingWorkout,
             onDismiss = onDismissWorkoutDialog,
@@ -250,7 +265,7 @@ fun WorkoutsScreen(
         )
     }
 
-    if (showAssessmentDialog) {
+    if (showAssessmentDialog && canEditWorkouts) {
         AssessmentFormDialog(
             initial = editingAssessment,
             onDismiss = { showAssessmentDialog = false },
@@ -265,6 +280,7 @@ fun WorkoutsScreen(
 @Composable
 private fun WorkoutCard(
     workout: WorkoutPlan,
+    canEditWorkouts: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -294,16 +310,18 @@ private fun WorkoutCard(
                         )
                     }
                 }
-                Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar treino")
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Excluir treino",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                if (canEditWorkouts) {
+                    Row {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar treino")
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = "Excluir treino",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }
@@ -359,6 +377,7 @@ private fun WorkoutCard(
 @Composable
 private fun AssessmentCard(
     assessment: PhysicalAssessment,
+    canEditWorkouts: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -396,16 +415,18 @@ private fun AssessmentCard(
                         contentColor = bmiColor
                     )
                 }
-                Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar avaliação")
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Excluir avaliação",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                if (canEditWorkouts) {
+                    Row {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar avaliação")
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = "Excluir avaliação",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }

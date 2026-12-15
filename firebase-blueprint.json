@@ -22,6 +22,12 @@
         "dueDay": { "type": "integer", "description": "Dia de vencimento (1 a 31)" },
         "checkInsCount": { "type": "integer", "description": "Total de check-ins registrados" },
         "notes": { "type": "string", "description": "Observações clínicas ou de treino" },
+        "enrollmentCode": { "type": "string", "description": "Código único da matrícula" },
+        "enrollmentDate": { "type": "string", "description": "Data da matrícula" },
+        "cpf": { "type": "string", "description": "CPF ou documento de identificação" },
+        "birthDate": { "type": "string", "description": "Data de nascimento" },
+        "address": { "type": "string", "description": "Endereço residencial" },
+        "emergencyContact": { "type": "string", "description": "Contato de emergência" },
         "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
       },
@@ -74,7 +80,7 @@
         "title": { "type": "string" },
         "category": {
           "type": "string",
-          "enum": ["MENSALIDADE", "PLANO", "COMANDA", "AVALIACAO", "DESPESA_FIXA", "EQUIPAMENTO", "OUTRO"]
+          "enum": ["MENSALIDADE", "PLANO", "COMANDA", "AVALIACAO", "DESPESA_FIXA", "FOLHA", "MANUTENCAO", "EQUIPAMENTO", "OUTRO"]
         },
         "type": {
           "type": "string",
@@ -90,6 +96,9 @@
           "enum": ["PIX", "CARTAO", "DINHEIRO", "BOLETO"]
         },
         "studentName": { "type": "string" },
+        "dueDate": { "type": "string", "description": "Data de vencimento (dd/mm/aaaa)" },
+        "competenceMonth": { "type": "string", "description": "Mês de competência (mm/aaaa)" },
+        "notes": { "type": "string", "description": "Observações financeiras" },
         "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
       },
@@ -165,9 +174,36 @@
         "userId", "studentName", "weightKg", "heightCm", "bodyFatPercent",
         "waistCm", "notes", "createdAt", "updatedAt"
       ]
+    },
+    "StudioUser": {
+      "title": "StudioUser",
+      "description": "Perfil de acesso e função do usuário no Centro Integrado Treinando Bem",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN_TOTAL", "ADMIN_SEM_FINANCEIRO", "PROFESSOR", "ALUNO"]
+        },
+        "active": { "type": "boolean" },
+        "studioOwnerUid": { "type": "string" },
+        "linkedStudentName": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "email", "displayName", "role", "active", "studioOwnerUid",
+        "linkedStudentName", "createdByEmail", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/studio_users/{emailKey}": {
+      "schema": { "$ref": "#/entities/StudioUser" },
+      "description": "Diretório de perfis e permissões por e-mail"
+    },
     "/users/{userId}/students/{studentId}": {
       "schema": { "$ref": "#/entities/Student" },
       "description": "Cadastro de alunos do gestor"

@@ -57,6 +57,8 @@ enum class TransactionCategory(val label: String) {
     COMANDA("Comanda"),
     AVALIACAO("Avaliação"),
     DESPESA_FIXA("Despesa Fixa"),
+    FOLHA("Folha / Professores"),
+    MANUTENCAO("Manutenção"),
     EQUIPAMENTO("Equipamento"),
     OUTRO("Outro");
 
@@ -132,6 +134,73 @@ enum class WorkoutLevel(val label: String) {
     }
 }
 
+const val MASTER_ADMIN_EMAIL = "rafaelkamp@gmail.com"
+
+enum class UserRole(
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    ADMIN_TOTAL(
+        label = "Administrador Total",
+        shortLabel = "Admin Total",
+        description = "Acesso completo a todos os módulos, financeiro, relatórios e gestão de usuários."
+    ),
+    ADMIN_SEM_FINANCEIRO(
+        label = "Administrativo (Sem Financeiro)",
+        shortLabel = "Admin Operacional",
+        description = "Acesso completo a alunos, agenda e treinos, com bloqueio total do módulo financeiro."
+    ),
+    PROFESSOR(
+        label = "Professores e Profissionais",
+        shortLabel = "Professor / Prof.",
+        description = "Gerencia turmas, capacidade, check-in, prescrição de treinos e avaliações físicas."
+    ),
+    ALUNO(
+        label = "Aluno",
+        shortLabel = "Aluno",
+        description = "Reserva vagas em aulas, acompanha seus treinos, avaliações e frequência."
+    );
+
+    val canAccessFinance: Boolean get() = this == ADMIN_TOTAL
+    val canManageUsers: Boolean get() = this == ADMIN_TOTAL
+    val canViewStudents: Boolean get() = this != ALUNO
+    val canEditStudents: Boolean get() = this == ADMIN_TOTAL || this == ADMIN_SEM_FINANCEIRO
+    val canManageSchedule: Boolean get() = this != ALUNO
+    val canEditWorkouts: Boolean get() = this != ALUNO
+
+    companion object {
+        fun fromRaw(raw: String): UserRole =
+            entries.firstOrNull { it.name == raw } ?: ALUNO
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StudioUser(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val role: String = UserRole.ALUNO.name,
+    val active: Boolean = true,
+    val studioOwnerUid: String = "",
+    val linkedStudentName: String = "",
+    val createdByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class ResolvedSession(
+    val currentUid: String,
+    val currentEmail: String,
+    val displayName: String,
+    val workspaceOwnerUid: String,
+    val role: UserRole,
+    val linkedStudentName: String = "",
+    val isMasterAdmin: Boolean = false,
+    val isActive: Boolean = true
+)
+
 enum class ClassStatus(val label: String) {
     AGENDADA("Agendada"),
     EM_ANDAMENTO("Em andamento"),
@@ -159,6 +228,12 @@ data class Student(
     val dueDay: Long = 10L,
     val checkInsCount: Long = 0L,
     val notes: String = "",
+    val enrollmentCode: String = "",
+    val enrollmentDate: String = "",
+    val cpf: String = "",
+    val birthDate: String = "",
+    val address: String = "",
+    val emergencyContact: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -196,6 +271,9 @@ data class FinancialTransaction(
     val status: String = TransactionStatus.PAGO.name,
     val paymentMethod: String = PaymentMethod.PIX.name,
     val studentName: String = "",
+    val dueDate: String = "",
+    val competenceMonth: String = "",
+    val notes: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

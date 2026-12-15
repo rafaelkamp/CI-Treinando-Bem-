@@ -20,38 +20,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,31 +51,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.FinancialTransaction
+import com.example.data.GymClass
 import com.example.data.Modality
 import com.example.data.PhysicalAssessment
 import com.example.data.Student
 import com.example.data.StudentStatus
 import com.example.data.WorkoutPlan
 import com.example.data.formatCentsBrl
-import com.example.data.parseBrlInputToCents
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.ModalityBadge
+import com.example.ui.components.StatusPill
 import com.example.ui.components.StudentStatusBadge
 import com.example.ui.components.TreinandoBemScreenHeader
+import com.example.ui.theme.AmberKinetic
+import com.example.ui.theme.CobaltAccent
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.viewmodel.UiState
+
+private enum class StudentSortOption(val label: String) {
+    RECENT("Mais recentes"),
+    NAME_ASC("Nome A–Z"),
+    MOST_CHECKINS("Mais check-ins"),
+    HIGHEST_FEE("Maior mensalidade")
+}
 
 @Composable
 fun StudentsScreen(
     studentsState: UiState<List<Student>>,
     workouts: List<WorkoutPlan>,
     assessments: List<PhysicalAssessment>,
+    classes: List<GymClass>,
+    transactions: List<FinancialTransaction>,
+    managerName: String,
+    canEditStudents: Boolean,
+    canAccessFinance: Boolean,
     showDialog: Boolean,
     editingStudent: Student?,
     onOpenAddDialog: () -> Unit,
@@ -94,22 +103,62 @@ fun StudentsScreen(
     onCheckInStudent: (Student) -> Unit,
     onUpdateStatus: (String, StudentStatus) -> Unit,
     onDeleteStudent: (String) -> Unit,
+    onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf<StudentStatus?>(null) }
+    var selectedModality by remember { mutableStateOf<Modality?>(null) }
+    var sortOption by remember { mutableStateOf(StudentSortOption.RECENT) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var detailStudent by remember { mutableStateOf<Student?>(null) }
+    var showExportDialog by remember { mutableStateOf(false) }
+
+    val allStudents = (studentsState as? UiState.Success)?.data.orEmpty()
+
+    val filteredStudents = remember(allStudents, searchQuery, selectedStatus, selectedModality, sortOption) {
+        val q = searchQuery.trim().lowercase()
+        val base = allStudents.filter { student ->
+            val matchesStatus = selectedStatus == null || student.status == selectedStatus?.name
+            val matchesModality = selectedModality == null || student.modality == selectedModality?.name
+            val matchesQuery = q.isEmpty() ||
+                student.name.lowercase().contains(q) ||
+                student.enrollmentCode.lowercase().contains(q) ||
+                student.phone.lowercase().contains(q) ||
+                student.email.lowercase().contains(q) ||
+                student.cpf.lowercase().contains(q) ||
+                student.planName.lowercase().contains(q) ||
+                Modality.fromRaw(student.modality).label.lowercase().contains(q)
+            matchesStatus && matchesModality && matchesQuery
+        }
+        when (sortOption) {
+            StudentSortOption.RECENT -> base
+            StudentSortOption.NAME_ASC -> base.sortedBy { it.name.lowercase() }
+            StudentSortOption.MOST_CHECKINS -> base.sortedByDescending { it.checkInsCount }
+            StudentSortOption.HIGHEST_FEE -> base.sortedByDescending { it.monthlyFeeCents }
+        }
+    }
+
+    val currentFilterLabel = remember(selectedStatus, selectedModality, searchQuery) {
+        buildList {
+            selectedStatus?.let { add("Status: ${it.label}") }
+            selectedModality?.let { add("Modalidade: ${it.label}") }
+            if (searchQuery.isNotBlank()) add("Busca: \"${searchQuery.trim()}\"")
+        }.ifEmpty { listOf("Todos os alunos") }.joinToString(" • ")
+    }
 
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onOpenAddDialog,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("add_student_fab")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Novo Aluno")
+            if (canEditStudents) {
+                FloatingActionButton(
+                    onClick = onOpenAddDialog,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("add_student_fab")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Novo Aluno")
+                }
             }
         }
     ) { innerPadding ->
@@ -121,10 +170,81 @@ fun StudentsScreen(
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 TreinandoBemScreenHeader(title = "Gestão de Alunos")
                 Spacer(modifier = Modifier.height(10.dp))
+
+                // Barra de ações: Resumo rápido + Exportar Relatório
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${allStudents.size} matriculado(s) • ${allStudents.count { it.status == StudentStatus.ATIVO.name }} ativo(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box {
+                            FilledTonalButton(
+                                onClick = { sortMenuExpanded = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("sort_students_button")
+                            ) {
+                                Icon(Icons.Filled.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(sortOption.label, style = MaterialTheme.typography.labelMedium)
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                StudentSortOption.entries
+                                    .filter { canAccessFinance || it != StudentSortOption.HIGHEST_FEE }
+                                    .forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.label) },
+                                            onClick = {
+                                                sortOption = option
+                                                sortMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                            }
+                        }
+
+                        if (canEditStudents) {
+                            FilledTonalButton(
+                                onClick = { showExportDialog = true },
+                                enabled = allStudents.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("export_students_report_button")
+                            ) {
+                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Relatório", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // KPI de status de matrícula (clicável para filtrar)
+                if (allStudents.isNotEmpty()) {
+                    StudentEnrollmentStatusStrip(
+                        students = allStudents,
+                        selectedStatus = selectedStatus,
+                        onSelectStatus = { st ->
+                            selectedStatus = if (selectedStatus == st) null else st
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar por nome, plano ou modalidade...") },
+                    placeholder = { Text("Buscar por nome, matrícula, CPF, telefone ou plano...") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -133,6 +253,8 @@ fun StudentsScreen(
                         .testTag("student_search_input")
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+
+                // Filtros por Status de Matrícula
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -140,15 +262,37 @@ fun StudentsScreen(
                     FilterChip(
                         selected = selectedStatus == null,
                         onClick = { selectedStatus = null },
-                        label = { Text("Todos") }
+                        label = { Text("Todos (${allStudents.size})") }
                     )
                     StudentStatus.entries.forEach { status ->
+                        val count = allStudents.count { it.status == status.name }
                         FilterChip(
                             selected = selectedStatus == status,
                             onClick = {
                                 selectedStatus = if (selectedStatus == status) null else status
                             },
-                            label = { Text(status.label) }
+                            label = { Text("${status.label} ($count)") }
+                        )
+                    }
+                }
+
+                // Filtros por Modalidade
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    FilterChip(
+                        selected = selectedModality == null,
+                        onClick = { selectedModality = null },
+                        label = { Text("Todas modalidades") }
+                    )
+                    Modality.entries.forEach { mod ->
+                        FilterChip(
+                            selected = selectedModality == mod,
+                            onClick = {
+                                selectedModality = if (selectedModality == mod) null else mod
+                            },
+                            label = { Text(mod.label) }
                         )
                     }
                 }
@@ -158,30 +302,18 @@ fun StudentsScreen(
                 is UiState.Loading -> LoadingStateBox()
                 is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(studentsState.message) }
                 is UiState.Success -> {
-                    val filtered = remember(studentsState.data, searchQuery, selectedStatus) {
-                        studentsState.data.filter { student ->
-                            val matchesStatus = selectedStatus == null || student.status == selectedStatus?.name
-                            val q = searchQuery.trim().lowercase()
-                            val matchesQuery = q.isEmpty() ||
-                                student.name.lowercase().contains(q) ||
-                                student.planName.lowercase().contains(q) ||
-                                Modality.fromRaw(student.modality).label.lowercase().contains(q)
-                            matchesStatus && matchesQuery
-                        }
-                    }
-
-                    if (filtered.isEmpty()) {
+                    if (filteredStudents.isEmpty()) {
                         Box(modifier = Modifier.padding(16.dp)) {
                             EmptyStateCard(
                                 icon = Icons.Filled.Groups,
-                                title = if (studentsState.data.isEmpty()) "Nenhum aluno cadastrado" else "Nenhum aluno encontrado",
-                                subtitle = if (studentsState.data.isEmpty()) {
-                                    "Cadastre os alunos do Centro Integrado Treinando Bem para gerenciar contratos, check-ins e evolução."
+                                title = if (allStudents.isEmpty()) "Nenhum aluno cadastrado" else "Nenhum aluno encontrado",
+                                subtitle = if (allStudents.isEmpty()) {
+                                    "Cadastre os alunos do Centro Integrado Treinando Bem para controlar matrículas, contatos, frequência e relatórios."
                                 } else {
-                                    "Ajuste a busca ou o filtro de situação."
+                                    "Ajuste a busca ou os filtros de matrícula e modalidade."
                                 },
-                                actionLabel = if (studentsState.data.isEmpty()) "Cadastrar Aluno" else null,
-                                onActionClick = if (studentsState.data.isEmpty()) onOpenAddDialog else null
+                                actionLabel = if (allStudents.isEmpty() && canEditStudents) "Cadastrar Aluno" else null,
+                                onActionClick = if (allStudents.isEmpty() && canEditStudents) onOpenAddDialog else null
                             )
                         }
                     } else {
@@ -189,9 +321,10 @@ fun StudentsScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filtered, key = { it.id }) { student ->
+                            items(filteredStudents, key = { it.id }) { student ->
                                 StudentCard(
                                     student = student,
+                                    canAccessFinance = canAccessFinance,
                                     onClick = { detailStudent = student },
                                     onCheckIn = { onCheckInStudent(student) }
                                 )
@@ -204,13 +337,23 @@ fun StudentsScreen(
     }
 
     val activeDetail = detailStudent?.let { current ->
-        (studentsState as? UiState.Success)?.data?.firstOrNull { it.id == current.id } ?: current
+        allStudents.firstOrNull { it.id == current.id } ?: current
     }
     if (activeDetail != null) {
         StudentDetailSheet(
             student = activeDetail,
+            managerName = managerName,
+            canEditStudents = canEditStudents,
+            canAccessFinance = canAccessFinance,
             workouts = workouts.filter { it.studentName.equals(activeDetail.name, ignoreCase = true) },
             assessments = assessments.filter { it.studentName.equals(activeDetail.name, ignoreCase = true) },
+            enrolledClasses = classes.filter { cls ->
+                cls.reservedStudentNames.any { it.equals(activeDetail.name, ignoreCase = true) }
+            },
+            waitlistedClasses = classes.filter { cls ->
+                cls.waitlistStudentNames.any { it.equals(activeDetail.name, ignoreCase = true) }
+            },
+            transactions = transactions.filter { it.studentName.equals(activeDetail.name, ignoreCase = true) },
             onDismiss = { detailStudent = null },
             onEdit = {
                 detailStudent = null
@@ -221,22 +364,83 @@ fun StudentsScreen(
             onDelete = {
                 onDeleteStudent(activeDetail.id)
                 detailStudent = null
-            }
+            },
+            onNotify = onNotify
         )
     }
 
-    if (showDialog) {
+    if (showDialog && canEditStudents) {
         StudentFormDialog(
             initial = editingStudent,
             onDismiss = onDismissDialog,
             onConfirm = onSaveStudent
         )
     }
+
+    if (showExportDialog && canEditStudents) {
+        StudentReportExportDialog(
+            allStudents = allStudents,
+            filteredStudents = filteredStudents,
+            currentFilterLabel = currentFilterLabel,
+            managerName = managerName,
+            onDismiss = { showExportDialog = false },
+            onNotify = onNotify
+        )
+    }
+}
+
+@Composable
+private fun StudentEnrollmentStatusStrip(
+    students: List<Student>,
+    selectedStatus: StudentStatus?,
+    onSelectStatus: (StudentStatus) -> Unit
+) {
+    val metrics = listOf(
+        Triple(StudentStatus.ATIVO, students.count { it.status == StudentStatus.ATIVO.name }, EmeraldPrimary),
+        Triple(StudentStatus.PENDENTE, students.count { it.status == StudentStatus.PENDENTE.name }, AmberKinetic),
+        Triple(StudentStatus.SUSPENSO, students.count { it.status == StudentStatus.SUSPENSO.name }, CoralAlert),
+        Triple(StudentStatus.INATIVO, students.count { it.status == StudentStatus.INATIVO.name }, CobaltAccent)
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        metrics.forEach { (status, count, accent) ->
+            val selected = selectedStatus == status
+            Surface(
+                onClick = { onSelectStatus(status) },
+                color = if (selected) accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(14.dp),
+                tonalElevation = 1.dp,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                ) {
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = status.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun StudentCard(
     student: Student,
+    canAccessFinance: Boolean,
     onClick: () -> Unit,
     onCheckIn: () -> Unit
 ) {
@@ -247,6 +451,17 @@ private fun StudentCard(
         .take(2)
         .joinToString("") { it.take(1).uppercase() }
         .ifEmpty { "TB" }
+
+    val statusColor: Color = when (StudentStatus.fromRaw(student.status)) {
+        StudentStatus.ATIVO -> EmeraldPrimary
+        StudentStatus.PENDENTE -> AmberKinetic
+        StudentStatus.SUSPENSO -> CoralAlert
+        StudentStatus.INATIVO -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val code = student.enrollmentCode.ifBlank {
+        if (student.id.isNotBlank()) "TB-${student.id.take(5).uppercase()}" else ""
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -265,36 +480,87 @@ private fun StudentCard(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .background(statusColor.copy(alpha = 0.14f))
             ) {
                 Text(
                     text = initials,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = statusColor,
                     fontWeight = FontWeight.Bold
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = student.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = student.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (code.isNotBlank()) {
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${student.planName} • ${formatCentsBrl(student.monthlyFeeCents)} (Dia ${student.dueDay})",
+                    text = if (canAccessFinance) {
+                        "${student.planName} • ${formatCentsBrl(student.monthlyFeeCents)} (Venc. dia ${student.dueDay})"
+                    } else {
+                        "${student.planName} • ${Modality.fromRaw(student.modality).label}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                val contactPreview = buildList {
+                    if (student.phone.isNotBlank()) add(student.phone)
+                    if (student.email.isNotBlank()) add(student.email)
+                }.joinToString(" • ")
+
+                if (contactPreview.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (student.phone.isNotBlank()) Icons.Filled.Phone else Icons.Filled.Email,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = contactPreview,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
                     StudentStatusBadge(student.status)
                     ModalityBadge(student.modality)
+                    StatusPill(
+                        label = "${student.checkInsCount}x check-in",
+                        containerColor = EmeraldPrimary.copy(alpha = 0.12f),
+                        contentColor = EmeraldPrimary
+                    )
                 }
             }
             IconButton(
@@ -311,361 +577,4 @@ private fun StudentCard(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StudentDetailSheet(
-    student: Student,
-    workouts: List<WorkoutPlan>,
-    assessments: List<PhysicalAssessment>,
-    onDismiss: () -> Unit,
-    onEdit: () -> Unit,
-    onCheckIn: () -> Unit,
-    onUpdateStatus: (StudentStatus) -> Unit,
-    onDelete: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = student.name,
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StudentStatusBadge(student.status)
-                        ModalityBadge(student.modality)
-                    }
-                }
-                Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar aluno")
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Excluir aluno",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${student.planName} • ${formatCentsBrl(student.monthlyFeeCents)}/mês (Venc. dia ${student.dueDay})",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = "Check-ins acumulados: ${student.checkInsCount}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (student.phone.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(student.phone, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (student.email.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(student.email, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (student.notes.isNotBlank()) {
-                        Text(
-                            text = "Obs.: ${student.notes}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text("Situação rápida", style = MaterialTheme.typography.labelLarge)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState())
-            ) {
-                StudentStatus.entries.forEach { st ->
-                    FilterChip(
-                        selected = student.status == st.name,
-                        onClick = { onUpdateStatus(st) },
-                        leadingIcon = if (student.status == st.name) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        label = { Text(st.label) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onCheckIn,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.HowToReg, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Check-in")
-                }
-                OutlinedButton(
-                    onClick = onEdit,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Editar Ficha")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Treinos vinculados (${workouts.size}) • Avaliações (${assessments.size})",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            workouts.take(3).forEach { wk ->
-                Text(
-                    text = "• ${wk.title} (${wk.durationMinutes} min)",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-            assessments.take(2).forEach { asmt ->
-                Text(
-                    text = "• Peso ${"%.1f".format(asmt.weightKg)} kg • IMC ${"%.1f".format(asmt.bmi)} • BF ${"%.1f".format(asmt.bodyFatPercent)}%",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun StudentFormDialog(
-    initial: Student?,
-    onDismiss: () -> Unit,
-    onConfirm: (Student) -> Unit
-) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var phone by remember { mutableStateOf(initial?.phone ?: "") }
-    var email by remember { mutableStateOf(initial?.email ?: "") }
-    var modality by remember { mutableStateOf(Modality.fromRaw(initial?.modality ?: Modality.MUSCULACAO.name)) }
-    var status by remember { mutableStateOf(StudentStatus.fromRaw(initial?.status ?: StudentStatus.ATIVO.name)) }
-    var planName by remember { mutableStateOf(initial?.planName ?: "Plano Mensal") }
-    var feeText by remember {
-        mutableStateOf(
-            if (initial != null && initial.monthlyFeeCents > 0L) {
-                (initial.monthlyFeeCents / 100.0).toString().replace(".", ",")
-            } else "169,90"
-        )
-    }
-    var dueDayText by remember { mutableStateOf((initial?.dueDay ?: 10L).toString()) }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    var modalityMenuOpen by remember { mutableStateOf(false) }
-    var statusMenuOpen by remember { mutableStateOf(false) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Novo Aluno" else "Editar Aluno") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                if (errorText != null) {
-                    Text(
-                        text = errorText.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nome completo *") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("student_name_input")
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = { Text("Telefone / WhatsApp") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dueDayText,
-                        onValueChange = { dueDayText = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("Dia venc.") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(92.dp)
-                    )
-                }
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("E-mail") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                ExposedDropdownMenuBox(
-                    expanded = modalityMenuOpen,
-                    onExpandedChange = { modalityMenuOpen = it }
-                ) {
-                    OutlinedTextField(
-                        value = modality.label,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Modalidade") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modalityMenuOpen) },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = modalityMenuOpen,
-                        onDismissRequest = { modalityMenuOpen = false }
-                    ) {
-                        Modality.entries.forEach { mod ->
-                            DropdownMenuItem(
-                                text = { Text(mod.label) },
-                                onClick = {
-                                    modality = mod
-                                    modalityMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
-                ExposedDropdownMenuBox(
-                    expanded = statusMenuOpen,
-                    onExpandedChange = { statusMenuOpen = it }
-                ) {
-                    OutlinedTextField(
-                        value = status.label,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Situação") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusMenuOpen) },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = statusMenuOpen,
-                        onDismissRequest = { statusMenuOpen = false }
-                    ) {
-                        StudentStatus.entries.forEach { st ->
-                            DropdownMenuItem(
-                                text = { Text(st.label) },
-                                onClick = {
-                                    status = st
-                                    statusMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = planName,
-                        onValueChange = { planName = it },
-                        label = { Text("Plano") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    OutlinedTextField(
-                        value = feeText,
-                        onValueChange = { feeText = it },
-                        label = { Text("Valor (R$)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(0.9f)
-                    )
-                }
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Observações / Objetivos") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = name.trim()
-                    val cents = parseBrlInputToCents(feeText)
-                    val due = dueDayText.toLongOrNull()?.coerceIn(1L, 31L) ?: 10L
-                    when {
-                        trimmed.isEmpty() -> errorText = "Informe o nome do aluno."
-                        cents == null -> errorText = "Valor da mensalidade inválido."
-                        else -> onConfirm(
-                            (initial ?: Student()).copy(
-                                name = trimmed,
-                                phone = phone.trim(),
-                                email = email.trim(),
-                                modality = modality.name,
-                                status = status.name,
-                                planName = planName.trim().ifEmpty { "Plano Mensal" },
-                                monthlyFeeCents = cents,
-                                dueDay = due,
-                                notes = notes.trim()
-                            )
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("save_student_button")
-            ) {
-                Text("Salvar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
-            }
-        }
-    )
 }

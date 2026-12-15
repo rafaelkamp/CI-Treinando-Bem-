@@ -10,12 +10,28 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email != null;
+    }
+
+    function userEmailLower() {
+      return isEmailVerified() ? request.auth.token.email.lower() : '';
+    }
+
+    function isMasterAdmin() {
+      return isEmailVerified() && userEmailLower() == 'rafaelkamp@gmail.com';
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 128 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
     function incoming() {
@@ -26,8 +42,38 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function hasAssignedRole(ownerUid, allowedRoles) {
+      return isEmailVerified() &&
+             exists(/databases/$(database)/documents/studio_users/$(userEmailLower())) &&
+             get(/databases/$(database)/documents/studio_users/$(userEmailLower())).data.active == true &&
+             get(/databases/$(database)/documents/studio_users/$(userEmailLower())).data.studioOwnerUid == ownerUid &&
+             get(/databases/$(database)/documents/studio_users/$(userEmailLower())).data.role in allowedRoles;
+    }
+
+    function isAdminTotal() {
+      return isMasterAdmin() ||
+             (isEmailVerified() &&
+              exists(/databases/$(database)/documents/studio_users/$(userEmailLower())) &&
+              get(/databases/$(database)/documents/studio_users/$(userEmailLower())).data.active == true &&
+              get(/databases/$(database)/documents/studio_users/$(userEmailLower())).data.role == 'ADMIN_TOTAL');
+    }
+
+    function canAccessWorkspace(userId, allowedRoles) {
+      return isOwner(userId) || hasAssignedRole(userId, allowedRoles);
+    }
+
     function isValidModality(m) {
       return m in ['MUSCULACAO', 'FUNCIONAL', 'CROSS', 'PILATES', 'PERSONAL', 'LUTAS'];
+    }
+
+    function isValidStudioUser(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO'] &&
+             data.active is bool &&
+             data.studioOwnerUid is string && data.studioOwnerUid.size() >= 1 && data.studioOwnerUid.size() <= 128 &&
+             data.linkedStudentName is string && data.linkedStudentName.size() <= 80 &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 128;
     }
 
     function isValidStudent(data) {
@@ -41,7 +87,13 @@ service cloud.firestore {
              data.status in ['ATIVO', 'PENDENTE', 'SUSPENSO', 'INATIVO'] &&
              data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31 &&
              data.checkInsCount is int && data.checkInsCount >= 0 && data.checkInsCount <= 100000 &&
-             data.notes is string && data.notes.size() <= 400;
+             data.notes is string && data.notes.size() <= 400 &&
+             (!('enrollmentCode' in data) || (data.enrollmentCode is string && data.enrollmentCode.size() <= 24)) &&
+             (!('enrollmentDate' in data) || (data.enrollmentDate is string && data.enrollmentDate.size() <= 20)) &&
+             (!('cpf' in data) || (data.cpf is string && data.cpf.size() <= 20)) &&
+             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 20)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 160)) &&
+             (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 100));
     }
 
     function isValidGymClass(data) {
@@ -66,12 +118,15 @@ service cloud.firestore {
     function isValidTransaction(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
-             data.category in ['MENSALIDADE', 'PLANO', 'COMANDA', 'AVALIACAO', 'DESPESA_FIXA', 'EQUIPAMENTO', 'OUTRO'] &&
+             data.category in ['MENSALIDADE', 'PLANO', 'COMANDA', 'AVALIACAO', 'DESPESA_FIXA', 'FOLHA', 'MANUTENCAO', 'EQUIPAMENTO', 'OUTRO'] &&
              data.type in ['RECEITA', 'DESPESA'] &&
              data.amountCents is int && data.amountCents > 0 && data.amountCents <= 100000000 &&
              data.status in ['PAGO', 'PENDENTE'] &&
              data.paymentMethod in ['PIX', 'CARTAO', 'DINHEIRO', 'BOLETO'] &&
-             data.studentName is string && data.studentName.size() <= 80;
+             data.studentName is string && data.studentName.size() <= 80 &&
+             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 20)) &&
+             (!('competenceMonth' in data) || (data.competenceMonth is string && data.competenceMonth.size() <= 16)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
     }
 
     function isValidComanda(data) {
@@ -103,35 +158,82 @@ service cloud.firestore {
              data.notes is string && data.notes.size() <= 400;
     }
 
+    // Diretório de perfis e permissões por e-mail
+    match /studio_users/{emailKey} {
+      allow get: if (isEmailVerified() && emailKey == userEmailLower()) || isAdminTotal();
+      allow list: if isAdminTotal();
+      allow create: if isValidEmailDocId(emailKey) &&
+                       incoming().keys().hasAll(['email', 'displayName', 'role', 'active', 'studioOwnerUid', 'linkedStudentName', 'createdByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'active', 'studioOwnerUid', 'linkedStudentName', 'createdByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().email.lower() == emailKey &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStudioUser(incoming()) &&
+                       (
+                         (
+                           isAdminTotal() &&
+                           (emailKey != 'rafaelkamp@gmail.com' || (incoming().role == 'ADMIN_TOTAL' && incoming().active == true))
+                         ) ||
+                         (
+                           isEmailVerified() &&
+                           emailKey == userEmailLower() &&
+                           emailKey != 'rafaelkamp@gmail.com' &&
+                           incoming().role == 'ALUNO' &&
+                           incoming().active == true &&
+                           incoming().studioOwnerUid == request.auth.uid &&
+                           incoming().createdByEmail.lower() == emailKey
+                         )
+                       );
+      allow update: if isAdminTotal() &&
+                       isValidEmailDocId(emailKey) &&
+                       isValidStudioUser(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (emailKey != 'rafaelkamp@gmail.com' || (incoming().role == 'ADMIN_TOTAL' && incoming().active == true)) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'studioOwnerUid', 'linkedStudentName', 'updatedAt']);
+      allow delete: if isAdminTotal() &&
+                       isValidEmailDocId(emailKey) &&
+                       emailKey != 'rafaelkamp@gmail.com';
+    }
+
     match /users/{userId}/students/{studentId} {
-      allow get: if isOwner(userId) && isValidId(studentId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(studentId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO']) &&
                        isValidId(studentId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'checkInsCount', 'notes', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'checkInsCount', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'checkInsCount', 'notes', 'enrollmentCode', 'enrollmentDate', 'cpf', 'birthDate', 'address', 'emergencyContact', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidStudent(incoming());
-      allow update: if isOwner(userId) &&
-                       isValidId(studentId) &&
+      allow update: if isValidId(studentId) &&
                        isValidStudent(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        (
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'notes', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['checkInsCount', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         (
+                           canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO']) &&
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'modality', 'planName', 'monthlyFeeCents', 'status', 'dueDay', 'notes', 'enrollmentCode', 'enrollmentDate', 'cpf', 'birthDate', 'address', 'emergencyContact', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['checkInsCount', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                           )
+                         ) ||
+                         (
+                           canAccessWorkspace(userId, ['PROFESSOR']) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['checkInsCount', 'updatedAt'])
+                         )
                        );
-      allow delete: if isOwner(userId) && isValidId(studentId);
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO']) && isValidId(studentId);
     }
 
     match /users/{userId}/classes/{classId} {
-      allow get: if isOwner(userId) && isValidId(classId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']) && isValidId(classId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
                        isValidId(classId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'enrolledCount', 'maxCapacity', 'reservedStudentNames', 'waitlistStudentNames', 'classStatus', 'createdAt', 'updatedAt']) &&
@@ -139,45 +241,60 @@ service cloud.firestore {
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidGymClass(incoming());
-      allow update: if isOwner(userId) &&
-                       isValidId(classId) &&
+      allow update: if isValidId(classId) &&
                        isValidGymClass(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        (
-                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'maxCapacity', 'classStatus', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['reservedStudentNames', 'waitlistStudentNames', 'enrolledCount', 'maxCapacity', 'classStatus', 'updatedAt']) ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
+                         (
+                           canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modality', 'instructor', 'dayOfWeek', 'timeSlot', 'room', 'wodDescription', 'maxCapacity', 'classStatus', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['reservedStudentNames', 'waitlistStudentNames', 'enrolledCount', 'maxCapacity', 'classStatus', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt'])
+                           )
+                         ) ||
+                         (
+                           canAccessWorkspace(userId, ['ALUNO']) &&
+                           existing().classStatus != 'CANCELADA' &&
+                           incoming().maxCapacity == existing().maxCapacity &&
+                           incoming().classStatus == existing().classStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reservedStudentNames', 'waitlistStudentNames', 'enrolledCount', 'maxCapacity', 'classStatus', 'updatedAt'])
+                         )
                        );
-      allow delete: if isOwner(userId) && isValidId(classId);
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(classId);
     }
 
+    // Financeiro restrito exclusivamente ao Administrador Total (ou proprietário direto)
     match /users/{userId}/transactions/{transactionId} {
-      allow get: if isOwner(userId) && isValidId(transactionId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) && isValidId(transactionId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) &&
                        isValidId(transactionId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'dueDate', 'competenceMonth', 'notes', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidTransaction(incoming());
-      allow update: if isOwner(userId) &&
+      allow update: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) &&
                        isValidId(transactionId) &&
                        isValidTransaction(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'updatedAt']);
-      allow delete: if isOwner(userId) && isValidId(transactionId);
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'type', 'amountCents', 'status', 'paymentMethod', 'studentName', 'dueDate', 'competenceMonth', 'notes', 'updatedAt'])
+                       );
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) && isValidId(transactionId);
     }
 
     match /users/{userId}/comandas/{comandaId} {
-      allow get: if isOwner(userId) && isValidId(comandaId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) && isValidId(comandaId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) &&
                        isValidId(comandaId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'studentName', 'itemsSummary', 'itemsCount', 'totalCents', 'status', 'createdAt', 'updatedAt']) &&
@@ -185,7 +302,7 @@ service cloud.firestore {
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidComanda(incoming());
-      allow update: if isOwner(userId) &&
+      allow update: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) &&
                        isValidId(comandaId) &&
                        isValidComanda(incoming()) &&
                        existing().status == 'ABERTA' &&
@@ -196,13 +313,13 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['itemsSummary', 'itemsCount', 'totalCents', 'updatedAt']) ||
                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
                        );
-      allow delete: if isOwner(userId) && isValidId(comandaId);
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL']) && isValidId(comandaId);
     }
 
     match /users/{userId}/workouts/{workoutId} {
-      allow get: if isOwner(userId) && isValidId(workoutId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']) && isValidId(workoutId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
                        isValidId(workoutId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'title', 'studentName', 'modality', 'level', 'exercisesText', 'durationMinutes', 'createdAt', 'updatedAt']) &&
@@ -210,20 +327,20 @@ service cloud.firestore {
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidWorkout(incoming());
-      allow update: if isOwner(userId) &&
+      allow update: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
                        isValidId(workoutId) &&
                        isValidWorkout(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'studentName', 'modality', 'level', 'exercisesText', 'durationMinutes', 'updatedAt']);
-      allow delete: if isOwner(userId) && isValidId(workoutId);
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(workoutId);
     }
 
     match /users/{userId}/assessments/{assessmentId} {
-      allow get: if isOwner(userId) && isValidId(assessmentId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) &&
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']) && isValidId(assessmentId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR', 'ALUNO']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
                        isValidId(assessmentId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'studentName', 'weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'createdAt', 'updatedAt']) &&
@@ -231,14 +348,14 @@ service cloud.firestore {
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidAssessment(incoming());
-      allow update: if isOwner(userId) &&
+      allow update: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
                        isValidId(assessmentId) &&
                        isValidAssessment(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'updatedAt']);
-      allow delete: if isOwner(userId) && isValidId(assessmentId);
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(assessmentId);
     }
   }
 }

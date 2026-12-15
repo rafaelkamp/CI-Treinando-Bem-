@@ -3,29 +3,38 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppUpdatePreferences
+import com.example.data.AutoUpdateSettings
 import com.example.data.ClassStatus
 import com.example.data.Comanda
 import com.example.data.ComandaStatus
 import com.example.data.DayOfWeekBr
 import com.example.data.FinancialTransaction
+import com.example.data.GitHubReleaseChecker
+import com.example.data.GitHubUpdateStatus
 import com.example.data.GymClass
 import com.example.data.Modality
 import com.example.data.PaymentMethod
 import com.example.data.PhysicalAssessment
+import com.example.data.ResolvedSession
 import com.example.data.Student
 import com.example.data.StudentStatus
+import com.example.data.StudioUser
 import com.example.data.TransactionStatus
 import com.example.data.TransactionType
 import com.example.data.TreinandoBemRepository
+import com.example.data.UserRole
 import com.example.data.WorkoutModality
 import com.example.data.WorkoutPlan
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -79,11 +88,52 @@ data class DashboardMetrics(
 
 class StudioViewModel(
     private val repository: TreinandoBemRepository,
-    private val currentUserId: String
+    private val appUpdatePreferences: AppUpdatePreferences,
+    val session: ResolvedSession
 ) : ViewModel() {
+
+    private val workspaceOwnerUid: String = session.workspaceOwnerUid
+    val baseRole: UserRole = session.role
+
+    val autoUpdateSettings: StateFlow<AutoUpdateSettings> =
+        appUpdatePreferences.settings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = AutoUpdateSettings()
+        )
+
+    private val _githubUpdateStatus = MutableStateFlow<GitHubUpdateStatus>(GitHubUpdateStatus.Idle)
+    val githubUpdateStatus: StateFlow<GitHubUpdateStatus> = _githubUpdateStatus.asStateFlow()
+
+    private val _previewRole = MutableStateFlow<UserRole?>(null)
+    val previewRole: StateFlow<UserRole?> = _previewRole.asStateFlow()
+
+    val effectiveRole: StateFlow<UserRole> = _previewRole
+        .map { it ?: baseRole }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = baseRole
+        )
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
+
+    fun setPreviewRole(role: UserRole?) {
+        if (!baseRole.canManageUsers) {
+            _previewRole.value = null
+            return
+        }
+        _previewRole.value = if (role == baseRole) null else role
+        val label = (role ?: baseRole).label
+        _events.tryEmit(
+            if (role == null || role == baseRole) {
+                "Modo principal restaurado: ${baseRole.label}"
+            } else {
+                "Visualizando aplicativo como: $label"
+            }
+        )
+    }
 
     private fun <T> Flow<List<T>>.toUiStateFlow(label: String): StateFlow<UiState<List<T>>> =
         this.map<List<T>, UiState<List<T>>> { UiState.Success(it) }
@@ -103,22 +153,55 @@ class StudioViewModel(
             )
 
     val studentsState: StateFlow<UiState<List<Student>>> =
-        repository.observeStudents(currentUserId).toUiStateFlow("alunos")
+        if (baseRole.canViewStudents) {
+            repository.observeStudents(workspaceOwnerUid).toUiStateFlow("alunos")
+        } else {
+            MutableStateFlow<UiState<List<Student>>>(UiState.Success(emptyList())).asStateFlow()
+        }
 
     val classesState: StateFlow<UiState<List<GymClass>>> =
-        repository.observeClasses(currentUserId).toUiStateFlow("aulas")
+        repository.observeClasses(workspaceOwnerUid).toUiStateFlow("aulas")
 
     val transactionsState: StateFlow<UiState<List<FinancialTransaction>>> =
-        repository.observeTransactions(currentUserId).toUiStateFlow("movimentações")
+        if (baseRole.canAccessFinance) {
+            repository.observeTransactions(workspaceOwnerUid).toUiStateFlow("movimentações")
+        } else {
+            MutableStateFlow<UiState<List<FinancialTransaction>>>(UiState.Success(emptyList())).asStateFlow()
+        }
 
     val comandasState: StateFlow<UiState<List<Comanda>>> =
-        repository.observeComandas(currentUserId).toUiStateFlow("comandas")
+        if (baseRole.canAccessFinance) {
+            repository.observeComandas(workspaceOwnerUid).toUiStateFlow("comandas")
+        } else {
+            MutableStateFlow<UiState<List<Comanda>>>(UiState.Success(emptyList())).asStateFlow()
+        }
 
     val workoutsState: StateFlow<UiState<List<WorkoutPlan>>> =
-        repository.observeWorkouts(currentUserId).toUiStateFlow("treinos")
+        repository.observeWorkouts(workspaceOwnerUid).toUiStateFlow("treinos")
 
     val assessmentsState: StateFlow<UiState<List<PhysicalAssessment>>> =
-        repository.observeAssessments(currentUserId).toUiStateFlow("avaliações")
+        repository.observeAssessments(workspaceOwnerUid).toUiStateFlow("avaliações")
+
+    val studioUsersState: StateFlow<UiState<List<StudioUser>>> =
+        if (baseRole.canManageUsers) {
+            repository.observeStudioUsers().toUiStateFlow("usuários")
+        } else {
+            MutableStateFlow<UiState<List<StudioUser>>>(UiState.Success(emptyList())).asStateFlow()
+        }
+
+    val pendingRegistrationsCount: StateFlow<Int> = studioUsersState
+        .map { state ->
+            val users = (state as? UiState.Success)?.data.orEmpty()
+            users.count { user ->
+                !user.email.equals(com.example.data.MASTER_ADMIN_EMAIL, ignoreCase = true) &&
+                    user.studioOwnerUid != workspaceOwnerUid
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = 0
+        )
 
     val dashboardMetrics: StateFlow<DashboardMetrics> = combine(
         studentsState,
@@ -255,40 +338,65 @@ class StudioViewModel(
         }
     }
 
+    // --- ACCESS CONTROL MANAGEMENT ---
+
+    fun saveStudioUser(studioUser: StudioUser) {
+        val msg = "Acesso configurado para ${studioUser.email.trim().lowercase()}!"
+        launchMutation(msg) {
+            repository.saveStudioUser(
+                studioUser = studioUser,
+                actorEmail = session.currentEmail,
+                workspaceOwnerUid = workspaceOwnerUid
+            )
+        }
+    }
+
+    fun deleteStudioUser(emailKey: String) {
+        launchMutation("Acesso removido para $emailKey.") {
+            repository.deleteStudioUser(emailKey)
+        }
+    }
+
+    // --- STUDENTS ---
+
     fun saveStudent(student: Student) {
         val msg = if (student.id.isBlank()) "Aluno cadastrado com sucesso!" else "Ficha do aluno atualizada!"
-        launchMutation(msg) { repository.saveStudent(student) }
+        launchMutation(msg) { repository.saveStudent(workspaceOwnerUid, student) }
     }
 
     fun updateStudentStatus(studentId: String, status: StudentStatus) {
         launchMutation("Status atualizado para ${status.label}.") {
-            repository.updateStudentStatus(studentId, status)
+            repository.updateStudentStatus(workspaceOwnerUid, studentId, status)
         }
     }
 
     fun recordStudentCheckIn(student: Student) {
         launchMutation("Check-in registrado para ${student.name}!") {
-            repository.recordStudentCheckIn(student)
+            repository.recordStudentCheckIn(workspaceOwnerUid, student)
         }
     }
 
     fun deleteStudent(studentId: String) {
-        launchMutation("Aluno removido.") { repository.deleteDocument("students", studentId) }
+        launchMutation("Aluno removido.") {
+            repository.deleteDocument(workspaceOwnerUid, "students", studentId)
+        }
     }
+
+    // --- CLASSES ---
 
     fun saveGymClass(gymClass: GymClass) {
         val msg = if (gymClass.id.isBlank()) "Aula adicionada à agenda!" else "Aula atualizada!"
-        launchMutation(msg) { repository.saveGymClass(gymClass) }
+        launchMutation(msg) { repository.saveGymClass(workspaceOwnerUid, gymClass) }
     }
 
     fun updateClassEnrollment(gymClass: GymClass, delta: Long) {
         val msg = if (delta > 0) "Presença confirmada em ${gymClass.title}!" else "Vaga liberada em ${gymClass.title}."
-        launchMutation(msg) { repository.updateClassEnrollment(gymClass, delta) }
+        launchMutation(msg) { repository.updateClassEnrollment(workspaceOwnerUid, gymClass, delta) }
     }
 
     fun reserveClassSpot(gymClass: GymClass, studentName: String, matchedStudent: Student?) {
         viewModelScope.launch {
-            val result = repository.reserveSpotInClass(gymClass, studentName, matchedStudent)
+            val result = repository.reserveSpotInClass(workspaceOwnerUid, gymClass, studentName, matchedStudent)
             if (result.isSuccess) {
                 val reservedDirectly = result.getOrDefault(true)
                 if (reservedDirectly) {
@@ -305,72 +413,183 @@ class StudioViewModel(
 
     fun cancelClassReservation(gymClass: GymClass, studentName: String) {
         launchMutation("Reserva de $studentName cancelada.") {
-            repository.cancelReservationInClass(gymClass, studentName)
+            repository.cancelReservationInClass(workspaceOwnerUid, gymClass, studentName)
         }
     }
 
     fun updateClassCapacityAndStatus(gymClass: GymClass, newMaxCapacity: Long, newStatus: ClassStatus) {
         launchMutation("Capacidade e status da turma atualizados.") {
-            repository.updateClassCapacityAndStatus(gymClass, newMaxCapacity, newStatus)
+            repository.updateClassCapacityAndStatus(workspaceOwnerUid, gymClass, newMaxCapacity, newStatus)
         }
     }
 
     fun deleteGymClass(classId: String) {
-        launchMutation("Aula removida da agenda.") { repository.deleteDocument("classes", classId) }
+        launchMutation("Aula removida da agenda.") {
+            repository.deleteDocument(workspaceOwnerUid, "classes", classId)
+        }
     }
 
+    // --- FINANCE ---
+
     fun addTransaction(tx: FinancialTransaction) {
-        launchMutation("Lançamento registrado no caixa!") { repository.addTransaction(tx) }
+        launchMutation("Lançamento registrado no caixa!") {
+            repository.addTransaction(workspaceOwnerUid, tx)
+        }
+    }
+
+    fun updateTransaction(tx: FinancialTransaction) {
+        launchMutation("Lançamento atualizado!") {
+            repository.updateTransaction(workspaceOwnerUid, tx)
+        }
+    }
+
+    fun settleTransaction(tx: FinancialTransaction, newStatus: TransactionStatus, paymentMethod: PaymentMethod) {
+        val label = if (newStatus == TransactionStatus.PAGO) "liquidado via ${paymentMethod.label}" else "reaberto como pendente"
+        launchMutation("Lançamento $label.") {
+            repository.updateTransactionStatus(workspaceOwnerUid, tx.id, newStatus, paymentMethod)
+        }
     }
 
     fun toggleTransactionPaid(tx: FinancialTransaction) {
         val next = if (tx.status == TransactionStatus.PAGO.name) TransactionStatus.PENDENTE else TransactionStatus.PAGO
         val method = PaymentMethod.fromRaw(tx.paymentMethod)
-        launchMutation("Lançamento marcado como ${next.label}.") {
-            repository.updateTransactionStatus(tx.id, next, method)
+        settleTransaction(tx, next, method)
+    }
+
+    fun generateMonthlyTuitions(competenceMonth: String) {
+        val students = (studentsState.value as? UiState.Success)?.data.orEmpty()
+        val txs = (transactionsState.value as? UiState.Success)?.data.orEmpty()
+        viewModelScope.launch {
+            val result = repository.generateMonthlyTuitions(workspaceOwnerUid, students, txs, competenceMonth)
+            result.onSuccess { count ->
+                val msg = if (count > 0) {
+                    "$count mensalidade(s) gerada(s) para $competenceMonth!"
+                } else {
+                    "Todos os alunos elegíveis já possuem cobrança em $competenceMonth."
+                }
+                _events.tryEmit(msg)
+            }.onFailure { err ->
+                _events.tryEmit("Erro: ${err.localizedMessage ?: "Não foi possível gerar mensalidades."}")
+            }
+        }
+    }
+
+    fun receiveStudentTuition(
+        student: Student,
+        existingPendingTx: FinancialTransaction?,
+        competenceMonth: String,
+        paymentMethod: PaymentMethod
+    ) {
+        launchMutation("Mensalidade de ${student.name} recebida (${paymentMethod.label})!") {
+            repository.receiveStudentTuition(workspaceOwnerUid, student, existingPendingTx, competenceMonth, paymentMethod)
         }
     }
 
     fun deleteTransaction(txId: String) {
-        launchMutation("Lançamento excluído.") { repository.deleteDocument("transactions", txId) }
+        launchMutation("Lançamento excluído.") {
+            repository.deleteDocument(workspaceOwnerUid, "transactions", txId)
+        }
     }
 
     fun addComanda(comanda: Comanda) {
-        launchMutation("Comanda aberta para ${comanda.studentName}!") { repository.addComanda(comanda) }
+        launchMutation("Comanda aberta para ${comanda.studentName}!") {
+            repository.addComanda(workspaceOwnerUid, comanda)
+        }
     }
 
     fun addItemToComanda(comanda: Comanda, itemLabel: String, priceCents: Long) {
         launchMutation("Item adicionado à comanda.") {
-            repository.addItemToComanda(comanda, itemLabel, priceCents)
+            repository.addItemToComanda(workspaceOwnerUid, comanda, itemLabel, priceCents)
         }
     }
 
     fun closeComanda(comanda: Comanda, paymentMethod: PaymentMethod) {
         launchMutation("Comanda fechada e lançada no caixa!") {
-            repository.closeComandaAndRecordRevenue(comanda, paymentMethod)
+            repository.closeComandaAndRecordRevenue(workspaceOwnerUid, comanda, paymentMethod)
         }
     }
 
     fun deleteComanda(comandaId: String) {
-        launchMutation("Comanda excluída.") { repository.deleteDocument("comandas", comandaId) }
+        launchMutation("Comanda excluída.") {
+            repository.deleteDocument(workspaceOwnerUid, "comandas", comandaId)
+        }
     }
+
+    // --- WORKOUTS & ASSESSMENTS ---
 
     fun saveWorkout(workout: WorkoutPlan) {
         val msg = if (workout.id.isBlank()) "Treino prescrito salvo!" else "Treino atualizado!"
-        launchMutation(msg) { repository.saveWorkout(workout) }
+        launchMutation(msg) { repository.saveWorkout(workspaceOwnerUid, workout) }
     }
 
     fun deleteWorkout(workoutId: String) {
-        launchMutation("Treino excluído.") { repository.deleteDocument("workouts", workoutId) }
+        launchMutation("Treino excluído.") {
+            repository.deleteDocument(workspaceOwnerUid, "workouts", workoutId)
+        }
     }
 
     fun saveAssessment(assessment: PhysicalAssessment) {
         val msg = if (assessment.id.isBlank()) "Avaliação física registrada!" else "Avaliação atualizada!"
-        launchMutation(msg) { repository.saveAssessment(assessment) }
+        launchMutation(msg) { repository.saveAssessment(workspaceOwnerUid, assessment) }
     }
 
     fun deleteAssessment(assessmentId: String) {
-        launchMutation("Avaliação removida.") { repository.deleteDocument("assessments", assessmentId) }
+        launchMutation("Avaliação removida.") {
+            repository.deleteDocument(workspaceOwnerUid, "assessments", assessmentId)
+        }
+    }
+
+    // --- AUTO-UPDATE SETTINGS & RELEASE CHANNEL ---
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            appUpdatePreferences.setAutoUpdateEnabled(enabled)
+            _events.tryEmit(
+                if (enabled) {
+                    "Atualização automática ativada neste dispositivo."
+                } else {
+                    "Atualização automática desativada."
+                }
+            )
+        }
+    }
+
+    fun setWifiOnlyUpdates(wifiOnly: Boolean) {
+        viewModelScope.launch {
+            appUpdatePreferences.setWifiOnlyUpdates(wifiOnly)
+        }
+    }
+
+    fun markUpdateCheckedNow() {
+        viewModelScope.launch {
+            appUpdatePreferences.markCheckedNow()
+        }
+    }
+
+    fun dismissUpdateBanner(versionCode: Int) {
+        viewModelScope.launch {
+            appUpdatePreferences.dismissVersionBanner(versionCode)
+        }
+    }
+
+    fun checkGitHubUpdates(force: Boolean = false) {
+        if (_githubUpdateStatus.value is GitHubUpdateStatus.Checking) return
+        val settings = autoUpdateSettings.value
+        if (!force && !appUpdatePreferences.isNetworkSuitableForAutoUpdate(settings.wifiOnlyUpdates)) {
+            return
+        }
+        viewModelScope.launch {
+            _githubUpdateStatus.value = GitHubUpdateStatus.Checking
+            val result = GitHubReleaseChecker.checkLatestRelease()
+            _githubUpdateStatus.value = result
+            appUpdatePreferences.markCheckedNow()
+        }
+    }
+
+    fun dismissGitHubUpdateBanner(tagName: String) {
+        viewModelScope.launch {
+            appUpdatePreferences.dismissReleaseTag(tagName)
+        }
     }
 
     private companion object {

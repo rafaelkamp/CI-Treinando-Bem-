@@ -95,6 +95,8 @@ import com.example.ui.viewmodel.UiState
 fun ScheduleScreen(
     classesState: UiState<List<GymClass>>,
     students: List<Student>,
+    canManageSchedule: Boolean,
+    defaultStudentName: String = "",
     showDialog: Boolean,
     editingClass: GymClass?,
     onOpenAddDialog: () -> Unit,
@@ -112,16 +114,20 @@ fun ScheduleScreen(
     var reserveTarget by remember { mutableStateOf<GymClass?>(null) }
     var manageTarget by remember { mutableStateOf<GymClass?>(null) }
 
+    val effectiveInstructorMode = canManageSchedule && selectedMode == 1
+
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onOpenAddDialog,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("add_class_fab")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Nova Aula")
+            if (canManageSchedule) {
+                FloatingActionButton(
+                    onClick = onOpenAddDialog,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("add_class_fab")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Nova Aula")
+                }
             }
         }
     ) { innerPadding ->
@@ -131,27 +137,31 @@ fun ScheduleScreen(
                 .padding(innerPadding)
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                TreinandoBemScreenHeader(title = "Agenda, Reservas & Turmas")
+                TreinandoBemScreenHeader(
+                    title = if (canManageSchedule) "Agenda, Reservas & Turmas" else "Agenda & Reservar Aulas"
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = selectedMode == 0,
-                        onClick = { selectedMode = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        modifier = Modifier.testTag("schedule_mode_student")
-                    ) {
-                        Text("Reservar Vaga (Aluno)")
+                if (canManageSchedule) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = selectedMode == 0,
+                            onClick = { selectedMode = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.testTag("schedule_mode_student")
+                        ) {
+                            Text("Reservar Vaga (Aluno)")
+                        }
+                        SegmentedButton(
+                            selected = selectedMode == 1,
+                            onClick = { selectedMode = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("schedule_mode_instructor")
+                        ) {
+                            Text("Capacidade (Instrutor)")
+                        }
                     }
-                    SegmentedButton(
-                        selected = selectedMode == 1,
-                        onClick = { selectedMode = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        modifier = Modifier.testTag("schedule_mode_instructor")
-                    ) {
-                        Text("Capacidade (Instrutor)")
-                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
-                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -184,9 +194,13 @@ fun ScheduleScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.CalendarMonth,
                                 title = "Nenhuma aula agendada",
-                                subtitle = "Monte a grade de horários para que os alunos reservem vagas e os instrutores controlem a capacidade.",
-                                actionLabel = "Criar Horário de Aula",
-                                onActionClick = onOpenAddDialog
+                                subtitle = if (canManageSchedule) {
+                                    "Monte a grade de horários para que os alunos reservem vagas e os instrutores controlem a capacidade."
+                                } else {
+                                    "Ainda não há horários publicados na grade para este dia."
+                                },
+                                actionLabel = if (canManageSchedule) "Criar Horário de Aula" else null,
+                                onActionClick = if (canManageSchedule) onOpenAddDialog else null
                             )
                         }
                     } else {
@@ -197,7 +211,8 @@ fun ScheduleScreen(
                             items(filtered, key = { it.id }) { gymClass ->
                                 GymClassCard(
                                     gymClass = gymClass,
-                                    isInstructorMode = selectedMode == 1,
+                                    canManageSchedule = canManageSchedule,
+                                    isInstructorMode = effectiveInstructorMode,
                                     onReserveClick = { reserveTarget = gymClass },
                                     onManageRosterClick = { manageTarget = gymClass },
                                     onAdjustCapacity = { delta ->
@@ -219,7 +234,7 @@ fun ScheduleScreen(
         }
     }
 
-    if (showDialog) {
+    if (showDialog && canManageSchedule) {
         GymClassFormDialog(
             initial = editingClass,
             onDismiss = onDismissDialog,
@@ -232,6 +247,7 @@ fun ScheduleScreen(
         ReserveSpotDialog(
             gymClass = freshTarget,
             students = students,
+            defaultStudentName = defaultStudentName,
             onDismiss = { reserveTarget = null },
             onConfirm = { studentName, matched ->
                 onReserveSpot(freshTarget, studentName, matched)
@@ -244,6 +260,8 @@ fun ScheduleScreen(
         val freshTarget = (classesState as? UiState.Success)?.data?.firstOrNull { it.id == target.id } ?: target
         ClassRosterAndCapacitySheet(
             gymClass = freshTarget,
+            canManageSchedule = canManageSchedule,
+            defaultStudentName = defaultStudentName,
             onDismiss = { manageTarget = null },
             onReserveAnother = {
                 manageTarget = null
@@ -262,6 +280,7 @@ fun ScheduleScreen(
 @Composable
 private fun GymClassCard(
     gymClass: GymClass,
+    canManageSchedule: Boolean,
     isInstructorMode: Boolean,
     onReserveClick: () -> Unit,
     onManageRosterClick: () -> Unit,
@@ -328,16 +347,18 @@ private fun GymClassCard(
                     }
                     ModalityBadge(gymClass.modality)
                 }
-                Row {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar aula")
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Remover aula",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                if (canManageSchedule) {
+                    Row {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar aula")
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = "Remover aula",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }
@@ -553,6 +574,7 @@ private fun ClassStatusBadge(status: ClassStatus) {
 private fun ReserveSpotDialog(
     gymClass: GymClass,
     students: List<Student>,
+    defaultStudentName: String,
     onDismiss: () -> Unit,
     onConfirm: (String, Student?) -> Unit
 ) {
@@ -562,7 +584,7 @@ private fun ReserveSpotDialog(
                 gymClass.waitlistStudentNames.none { it.equals(st.name, ignoreCase = true) }
         }
     }
-    var customName by remember { mutableStateOf("") }
+    var customName by remember(defaultStudentName) { mutableStateOf(defaultStudentName) }
     var selectedStudent by remember { mutableStateOf<Student?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -652,6 +674,8 @@ private fun ReserveSpotDialog(
 @Composable
 private fun ClassRosterAndCapacitySheet(
     gymClass: GymClass,
+    canManageSchedule: Boolean,
+    defaultStudentName: String,
     onDismiss: () -> Unit,
     onReserveAnother: () -> Unit,
     onCancelReservation: (String) -> Unit,
@@ -684,76 +708,77 @@ private fun ClassRosterAndCapacitySheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Instructor capacity controls
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Text("Gestão de Capacidade (Instrutor)", style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                text = "$enrolled ocupadas de ${gymClass.maxCapacity} vagas",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    if (gymClass.maxCapacity > minAllowedCap) {
-                                        onUpdateCapacityAndStatus(gymClass.maxCapacity - 1L, currentStatus)
-                                    }
-                                },
-                                enabled = gymClass.maxCapacity > minAllowedCap,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "Diminuir vagas")
+            if (canManageSchedule) {
+                // Instructor capacity controls
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                Text("Gestão de Capacidade (Instrutor)", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "$enrolled ocupadas de ${gymClass.maxCapacity} vagas",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Text(
-                                text = "${gymClass.maxCapacity}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (gymClass.maxCapacity < 200L) {
-                                        onUpdateCapacityAndStatus(gymClass.maxCapacity + 1L, currentStatus)
-                                    }
-                                },
-                                enabled = gymClass.maxCapacity < 200L,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = "Aumentar vagas")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        if (gymClass.maxCapacity > minAllowedCap) {
+                                            onUpdateCapacityAndStatus(gymClass.maxCapacity - 1L, currentStatus)
+                                        }
+                                    },
+                                    enabled = gymClass.maxCapacity > minAllowedCap,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Filled.Remove, contentDescription = "Diminuir vagas")
+                                }
+                                Text(
+                                    text = "${gymClass.maxCapacity}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (gymClass.maxCapacity < 200L) {
+                                            onUpdateCapacityAndStatus(gymClass.maxCapacity + 1L, currentStatus)
+                                        }
+                                    },
+                                    enabled = gymClass.maxCapacity < 200L,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Aumentar vagas")
+                                }
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Status da turma", style = MaterialTheme.typography.labelMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
-                    ) {
-                        ClassStatus.entries.forEach { st ->
-                            FilterChip(
-                                selected = currentStatus == st,
-                                onClick = { onUpdateCapacityAndStatus(gymClass.maxCapacity, st) },
-                                label = { Text(st.label) }
-                            )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Status da turma", style = MaterialTheme.typography.labelMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            ClassStatus.entries.forEach { st ->
+                                FilterChip(
+                                    selected = currentStatus == st,
+                                    onClick = { onUpdateCapacityAndStatus(gymClass.maxCapacity, st) },
+                                    label = { Text(st.label) }
+                                )
+                            }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(16.dp))
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -780,6 +805,8 @@ private fun ClassRosterAndCapacitySheet(
                 )
             } else {
                 gymClass.reservedStudentNames.forEach { studentName ->
+                    val canRemoveEntry = canManageSchedule ||
+                        (defaultStudentName.isNotBlank() && studentName.equals(defaultStudentName, ignoreCase = true))
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         tonalElevation = 1.dp,
@@ -798,15 +825,17 @@ private fun ClassRosterAndCapacitySheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(
-                                onClick = { onCancelReservation(studentName) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Cancelar reserva de $studentName",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            if (canRemoveEntry) {
+                                IconButton(
+                                    onClick = { onCancelReservation(studentName) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Cancelar reserva de $studentName",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -822,6 +851,8 @@ private fun ClassRosterAndCapacitySheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 gymClass.waitlistStudentNames.forEachIndexed { idx, studentName ->
+                    val canRemoveWaitlist = canManageSchedule ||
+                        (defaultStudentName.isNotBlank() && studentName.equals(defaultStudentName, ignoreCase = true))
                     Surface(
                         color = AmberKinetic.copy(alpha = 0.10f),
                         shape = RoundedCornerShape(12.dp),
@@ -839,15 +870,17 @@ private fun ClassRosterAndCapacitySheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(
-                                onClick = { onCancelReservation(studentName) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Remover da fila $studentName",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            if (canRemoveWaitlist) {
+                                IconButton(
+                                    onClick = { onCancelReservation(studentName) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Remover da fila $studentName",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }

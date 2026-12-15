@@ -1,0 +1,63 @@
+name: Android APK Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug keystore from repository base64
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          chmod +x gradlew
+
+      - name: Extract app version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*=\s*([0-9]+).*/\1/')
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        run: ./gradlew assembleDebug
+
+      - name: Package APK for Release
+        run: |
+          APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
+          APK_DEST="treinando-bem-v${{ steps.version.outputs.name }}-b${{ steps.version.outputs.code }}.apk"
+          cp "$APK_SOURCE" "$APK_DEST"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}-b${{ steps.version.outputs.code }}
+          name: Treinando Bem v${{ steps.version.outputs.name }} (build ${{ steps.version.outputs.code }})
+          body: |
+            Nova compilação automática do Centro Integrado Treinando Bem.
+            Versão: ${{ steps.version.outputs.name }} (build ${{ steps.version.outputs.code }})
+          files: treinando-bem-v${{ steps.version.outputs.name }}-b${{ steps.version.outputs.code }}.apk
+          generate_release_notes: true

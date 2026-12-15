@@ -19,42 +19,40 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,18 +61,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.Comanda
 import com.example.data.ComandaStatus
 import com.example.data.FinancialTransaction
 import com.example.data.PaymentMethod
+import com.example.data.Student
+import com.example.data.StudentStatus
 import com.example.data.TransactionCategory
 import com.example.data.TransactionStatus
 import com.example.data.TransactionType
 import com.example.data.formatCentsBrl
-import com.example.data.parseBrlInputToCents
+import com.example.data.summarizeCashFlow
+import com.example.ui.components.CashFlowBarChart
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.LoadingStateBox
@@ -86,34 +86,69 @@ import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.viewmodel.UiState
 
+private enum class FinanceSection(val label: String, val tag: String) {
+    FLUXO("Fluxo de Caixa", "tab_fluxo"),
+    MENSALIDADES("Mensalidades", "tab_mensalidades"),
+    A_RECEBER("A Receber", "tab_receber"),
+    A_PAGAR("A Pagar", "tab_pagar"),
+    COMANDAS("Comandas", "tab_comandas")
+}
+
 @Composable
 fun FinanceScreen(
     transactionsState: UiState<List<FinancialTransaction>>,
     comandasState: UiState<List<Comanda>>,
+    students: List<Student>,
+    managerName: String,
     showTransactionDialog: Boolean,
     onOpenTransactionDialog: () -> Unit,
     onDismissTransactionDialog: () -> Unit,
     onAddTransaction: (FinancialTransaction) -> Unit,
-    onToggleTransactionPaid: (FinancialTransaction) -> Unit,
+    onUpdateTransaction: (FinancialTransaction) -> Unit,
+    onSettleTransaction: (FinancialTransaction, TransactionStatus, PaymentMethod) -> Unit,
     onDeleteTransaction: (String) -> Unit,
+    onGenerateMonthlyTuitions: (String) -> Unit,
+    onReceiveStudentTuition: (Student, FinancialTransaction?, String, PaymentMethod) -> Unit,
     onAddComanda: (Comanda) -> Unit,
     onAddItemToComanda: (Comanda, String, Long) -> Unit,
     onCloseComanda: (Comanda, PaymentMethod) -> Unit,
     onDeleteComanda: (String) -> Unit,
+    onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedSegment by remember { mutableIntStateOf(0) }
-    var txFilter by remember { mutableStateOf<TransactionType?>(null) }
+    var activeSection by remember { mutableStateOf(FinanceSection.FLUXO) }
+    var accountStatusFilter by remember { mutableStateOf<TransactionStatus?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var competenceMonth by remember { mutableStateOf(currentCompetenceMonth()) }
+
+    var editingTransaction by remember { mutableStateOf<FinancialTransaction?>(null) }
+    var defaultTxType by remember { mutableStateOf(TransactionType.RECEITA) }
+    var settleTarget by remember { mutableStateOf<FinancialTransaction?>(null) }
+    var tuitionTarget by remember { mutableStateOf<Pair<Student, FinancialTransaction?>?>(null) }
+    var showExportDialog by remember { mutableStateOf(false) }
+
     var showComandaDialog by remember { mutableStateOf(false) }
     var addItemTarget by remember { mutableStateOf<Comanda?>(null) }
     var closeComandaTarget by remember { mutableStateOf<Comanda?>(null) }
+
+    val allTxs = (transactionsState as? UiState.Success)?.data.orEmpty()
 
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    if (selectedSegment == 0) onOpenTransactionDialog() else showComandaDialog = true
+                    if (activeSection == FinanceSection.COMANDAS) {
+                        showComandaDialog = true
+                    } else {
+                        editingTransaction = null
+                        defaultTxType = if (activeSection == FinanceSection.A_PAGAR) {
+                            TransactionType.DESPESA
+                        } else {
+                            TransactionType.RECEITA
+                        }
+                        onOpenTransactionDialog()
+                    }
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -121,7 +156,7 @@ fun FinanceScreen(
             ) {
                 Icon(
                     Icons.Filled.Add,
-                    contentDescription = if (selectedSegment == 0) "Novo lançamento" else "Nova comanda"
+                    contentDescription = if (activeSection == FinanceSection.COMANDAS) "Nova comanda" else "Novo lançamento"
                 )
             }
         }
@@ -132,128 +167,169 @@ fun FinanceScreen(
                 .padding(innerPadding)
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                TreinandoBemScreenHeader(title = "Financeiro & Comandas")
-                Spacer(modifier = Modifier.height(10.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = selectedSegment == 0,
-                        onClick = { selectedSegment = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        modifier = Modifier.testTag("tab_caixa")
+                TreinandoBemScreenHeader(title = "Financeiro Integrado")
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val summary = remember(allTxs) { summarizeCashFlow(allTxs) }
+                    Text(
+                        text = "Saldo: ${formatCentsBrl(summary.realizedNetCents)} • Projetado: ${formatCentsBrl(summary.projectedNetCents)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(
+                        onClick = { showExportDialog = true },
+                        enabled = allTxs.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("export_cashflow_button")
                     ) {
-                        Text("Caixa")
+                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Fluxo PDF/CSV", style = MaterialTheme.typography.labelMedium)
                     }
-                    SegmentedButton(
-                        selected = selectedSegment == 1,
-                        onClick = { selectedSegment = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        modifier = Modifier.testTag("tab_comandas")
-                    ) {
-                        Text("Comandas")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    FinanceSection.entries.forEach { section ->
+                        FilterChip(
+                            selected = activeSection == section,
+                            onClick = {
+                                activeSection = section
+                                accountStatusFilter = null
+                            },
+                            label = { Text(section.label) },
+                            modifier = Modifier.testTag(section.tag)
+                        )
                     }
                 }
             }
 
-            if (selectedSegment == 0) {
-                when (transactionsState) {
-                    is UiState.Loading -> LoadingStateBox()
-                    is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(transactionsState.message) }
-                    is UiState.Success -> {
-                        val allTxs = transactionsState.data
-                        val paidIncome = allTxs.filter {
-                            it.type == TransactionType.RECEITA.name && it.status == TransactionStatus.PAGO.name
-                        }.sumOf { it.amountCents }
-                        val paidExpense = allTxs.filter {
-                            it.type == TransactionType.DESPESA.name && it.status == TransactionStatus.PAGO.name
-                        }.sumOf { it.amountCents }
-
-                        val filtered = remember(allTxs, txFilter) {
-                            if (txFilter == null) allTxs else allTxs.filter { it.type == txFilter?.name }
-                        }
-
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item {
-                                FinanceSummaryBanner(
-                                    incomeCents = paidIncome,
-                                    expenseCents = paidExpense
-                                )
-                            }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = txFilter == null,
-                                        onClick = { txFilter = null },
-                                        label = { Text("Todas") }
-                                    )
-                                    FilterChip(
-                                        selected = txFilter == TransactionType.RECEITA,
-                                        onClick = {
-                                            txFilter = if (txFilter == TransactionType.RECEITA) null else TransactionType.RECEITA
-                                        },
-                                        label = { Text("Receitas") }
-                                    )
-                                    FilterChip(
-                                        selected = txFilter == TransactionType.DESPESA,
-                                        onClick = {
-                                            txFilter = if (txFilter == TransactionType.DESPESA) null else TransactionType.DESPESA
-                                        },
-                                        label = { Text("Despesas") }
-                                    )
+            when (activeSection) {
+                FinanceSection.FLUXO -> {
+                    when (transactionsState) {
+                        is UiState.Loading -> LoadingStateBox()
+                        is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(transactionsState.message) }
+                        is UiState.Success -> {
+                            CashFlowOverviewContent(
+                                transactions = allTxs,
+                                onEditTransaction = { tx ->
+                                    editingTransaction = tx
+                                    onOpenTransactionDialog()
+                                },
+                                onSettleOrReopen = { tx ->
+                                    if (tx.status == TransactionStatus.PENDENTE.name) {
+                                        settleTarget = tx
+                                    } else {
+                                        onSettleTransaction(tx, TransactionStatus.PENDENTE, PaymentMethod.fromRaw(tx.paymentMethod))
+                                    }
+                                },
+                                onDeleteTransaction = onDeleteTransaction,
+                                onOpenAdd = {
+                                    editingTransaction = null
+                                    defaultTxType = TransactionType.RECEITA
+                                    onOpenTransactionDialog()
                                 }
-                            }
-
-                            if (filtered.isEmpty()) {
-                                item {
-                                    EmptyStateCard(
-                                        icon = Icons.Filled.Payments,
-                                        title = "Nenhum lançamento no caixa",
-                                        subtitle = "Registre mensalidades, vendas de planos, avaliações ou despesas da unidade.",
-                                        actionLabel = "Novo Lançamento",
-                                        onActionClick = onOpenTransactionDialog
-                                    )
-                                }
-                            } else {
-                                items(filtered, key = { it.id }) { tx ->
-                                    TransactionCard(
-                                        tx = tx,
-                                        onTogglePaid = { onToggleTransactionPaid(tx) },
-                                        onDelete = { onDeleteTransaction(tx.id) }
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
-            } else {
-                when (comandasState) {
-                    is UiState.Loading -> LoadingStateBox()
-                    is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(comandasState.message) }
-                    is UiState.Success -> {
-                        if (comandasState.data.isEmpty()) {
-                            Box(Modifier.padding(16.dp)) {
-                                EmptyStateCard(
-                                    icon = Icons.Filled.ReceiptLong,
-                                    title = "Nenhuma comanda aberta",
-                                    subtitle = "Controle o consumo de bebidas, suplementos e acessórios no balcão.",
-                                    actionLabel = "Abrir Comanda",
-                                    onActionClick = { showComandaDialog = true }
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(comandasState.data, key = { it.id }) { comanda ->
-                                    ComandaCard(
-                                        comanda = comanda,
-                                        onAddItem = { addItemTarget = comanda },
-                                        onClose = { closeComandaTarget = comanda },
-                                        onDelete = { onDeleteComanda(comanda.id) }
+
+                FinanceSection.MENSALIDADES -> {
+                    when (transactionsState) {
+                        is UiState.Loading -> LoadingStateBox()
+                        is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(transactionsState.message) }
+                        is UiState.Success -> {
+                            TuitionsManagementContent(
+                                students = students,
+                                transactions = allTxs,
+                                competenceMonth = competenceMonth,
+                                onCompetenceMonthChange = { competenceMonth = it },
+                                onGenerateMonthlyTuitions = { onGenerateMonthlyTuitions(competenceMonth) },
+                                onReceiveTuition = { st, pendingTx -> tuitionTarget = st to pendingTx }
+                            )
+                        }
+                    }
+                }
+
+                FinanceSection.A_RECEBER, FinanceSection.A_PAGAR -> {
+                    val targetType = if (activeSection == FinanceSection.A_RECEBER) {
+                        TransactionType.RECEITA
+                    } else {
+                        TransactionType.DESPESA
+                    }
+                    when (transactionsState) {
+                        is UiState.Loading -> LoadingStateBox()
+                        is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(transactionsState.message) }
+                        is UiState.Success -> {
+                            AccountsLedgerContent(
+                                type = targetType,
+                                transactions = allTxs.filter { it.type == targetType.name },
+                                statusFilter = accountStatusFilter,
+                                searchQuery = searchQuery,
+                                onStatusFilterChange = { accountStatusFilter = it },
+                                onSearchChange = { searchQuery = it },
+                                onEdit = { tx ->
+                                    editingTransaction = tx
+                                    onOpenTransactionDialog()
+                                },
+                                onSettleOrReopen = { tx ->
+                                    if (tx.status == TransactionStatus.PENDENTE.name) {
+                                        settleTarget = tx
+                                    } else {
+                                        onSettleTransaction(tx, TransactionStatus.PENDENTE, PaymentMethod.fromRaw(tx.paymentMethod))
+                                    }
+                                },
+                                onDelete = onDeleteTransaction,
+                                onOpenAdd = {
+                                    editingTransaction = null
+                                    defaultTxType = targetType
+                                    onOpenTransactionDialog()
+                                }
+                            )
+                        }
+                    }
+                }
+
+                FinanceSection.COMANDAS -> {
+                    when (comandasState) {
+                        is UiState.Loading -> LoadingStateBox()
+                        is UiState.Error -> Box(Modifier.padding(16.dp)) { ErrorStateCard(comandasState.message) }
+                        is UiState.Success -> {
+                            if (comandasState.data.isEmpty()) {
+                                Box(Modifier.padding(16.dp)) {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.ReceiptLong,
+                                        title = "Nenhuma comanda aberta",
+                                        subtitle = "Controle o consumo de bebidas, suplementos e acessórios no balcão.",
+                                        actionLabel = "Abrir Comanda",
+                                        onActionClick = { showComandaDialog = true }
                                     )
+                                }
+                            } else {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(comandasState.data, key = { it.id }) { comanda ->
+                                        ComandaCard(
+                                            comanda = comanda,
+                                            onAddItem = { addItemTarget = comanda },
+                                            onClose = { closeComandaTarget = comanda },
+                                            onDelete = { onDeleteComanda(comanda.id) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -265,8 +341,61 @@ fun FinanceScreen(
 
     if (showTransactionDialog) {
         TransactionFormDialog(
-            onDismiss = onDismissTransactionDialog,
-            onConfirm = onAddTransaction
+            initial = editingTransaction,
+            defaultType = defaultTxType,
+            students = students,
+            onDismiss = {
+                editingTransaction = null
+                onDismissTransactionDialog()
+            },
+            onConfirm = { tx ->
+                if (editingTransaction == null) {
+                    onAddTransaction(tx)
+                } else {
+                    onUpdateTransaction(tx)
+                    onDismissTransactionDialog()
+                }
+                editingTransaction = null
+            }
+        )
+    }
+
+    settleTarget?.let { target ->
+        val isIncome = target.type == TransactionType.RECEITA.name
+        SettleTransactionDialog(
+            title = if (isIncome) "Dar Baixa em Recebimento" else "Confirmar Pagamento de Conta",
+            subtitle = "${target.title} • ${formatCentsBrl(target.amountCents)}",
+            initialMethod = PaymentMethod.fromRaw(target.paymentMethod),
+            confirmLabel = if (isIncome) "Confirmar Recebimento" else "Confirmar Pagamento",
+            onDismiss = { settleTarget = null },
+            onConfirm = { method ->
+                onSettleTransaction(target, TransactionStatus.PAGO, method)
+                settleTarget = null
+            }
+        )
+    }
+
+    tuitionTarget?.let { (student, pendingTx) ->
+        val amount = pendingTx?.amountCents ?: student.monthlyFeeCents
+        SettleTransactionDialog(
+            title = "Receber Mensalidade ($competenceMonth)",
+            subtitle = "${student.name} • ${student.planName} • ${formatCentsBrl(amount)}",
+            initialMethod = PaymentMethod.fromRaw(pendingTx?.paymentMethod ?: PaymentMethod.PIX.name),
+            confirmLabel = "Confirmar Recebimento",
+            onDismiss = { tuitionTarget = null },
+            onConfirm = { method ->
+                onReceiveStudentTuition(student, pendingTx, competenceMonth, method)
+                tuitionTarget = null
+            }
+        )
+    }
+
+    if (showExportDialog) {
+        CashFlowReportExportDialog(
+            allTransactions = allTxs,
+            managerName = managerName,
+            onDismiss = { showExportDialog = false },
+            onNotify = onNotify
         )
     }
 
@@ -304,37 +433,451 @@ fun FinanceScreen(
 }
 
 @Composable
-private fun FinanceSummaryBanner(
-    incomeCents: Long,
-    expenseCents: Long
+private fun CashFlowOverviewContent(
+    transactions: List<FinancialTransaction>,
+    onEditTransaction: (FinancialTransaction) -> Unit,
+    onSettleOrReopen: (FinancialTransaction) -> Unit,
+    onDeleteTransaction: (String) -> Unit,
+    onOpenAdd: () -> Unit
 ) {
-    val net = incomeCents - expenseCents
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
+    val summary = remember(transactions) { summarizeCashFlow(transactions) }
+    val paidTxs = remember(transactions) { transactions.filter { it.status == TransactionStatus.PAGO.name } }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Column {
-                Text("Entradas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatCentsBrl(incomeCents), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Text("Entradas Realizadas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatCentsBrl(summary.realizedIncomeCents), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Column {
+                            Text("Saídas Realizadas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatCentsBrl(summary.realizedExpenseCents), style = MaterialTheme.typography.titleMedium, color = CoralAlert, fontWeight = FontWeight.Bold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Saldo Atual", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                formatCentsBrl(summary.realizedNetCents),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (summary.realizedNetCents >= 0) CobaltAccent else CoralAlert,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column {
+                                Text("A Receber", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatCentsBrl(summary.pendingReceivableCents), style = MaterialTheme.typography.labelLarge, color = AmberKinetic)
+                            }
+                            Column {
+                                Text("A Pagar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatCentsBrl(summary.pendingPayableCents), style = MaterialTheme.typography.labelLarge, color = CoralAlert)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Saldo Projetado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatCentsBrl(summary.projectedNetCents), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
             }
-            Column {
-                Text("Saídas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatCentsBrl(expenseCents), style = MaterialTheme.typography.titleMedium, color = CoralAlert, fontWeight = FontWeight.Bold)
+        }
+
+        item {
+            CashFlowBarChart(
+                revenueCents = summary.realizedIncomeCents,
+                expensesCents = summary.realizedExpenseCents,
+                pendingCents = summary.pendingReceivableCents
+            )
+        }
+
+        if (paidTxs.isNotEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Fluxo Realizado por Forma de Pagamento", style = MaterialTheme.typography.titleMedium)
+                        PaymentMethod.entries.forEach { method ->
+                            val methodIn = paidTxs.filter { it.paymentMethod == method.name && it.type == TransactionType.RECEITA.name }.sumOf { it.amountCents }
+                            val methodOut = paidTxs.filter { it.paymentMethod == method.name && it.type == TransactionType.DESPESA.name }.sumOf { it.amountCents }
+                            if (methodIn > 0L || methodOut > 0L) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(method.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "+${formatCentsBrl(methodIn)} / -${formatCentsBrl(methodOut)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Saldo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    formatCentsBrl(net),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (net >= 0) CobaltAccent else CoralAlert,
-                    fontWeight = FontWeight.Bold
+        }
+
+        item {
+            Text(
+                text = "Movimentações Recentes (${transactions.size})",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        if (transactions.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Filled.Payments,
+                    title = "Nenhum lançamento registrado",
+                    subtitle = "Registre mensalidades, receitas de planos ou contas a pagar da unidade.",
+                    actionLabel = "Novo Lançamento",
+                    onActionClick = onOpenAdd
+                )
+            }
+        } else {
+            items(transactions, key = { it.id }) { tx ->
+                TransactionCard(
+                    tx = tx,
+                    onEdit = { onEditTransaction(tx) },
+                    onSettleOrReopen = { onSettleOrReopen(tx) },
+                    onDelete = { onDeleteTransaction(tx.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TuitionsManagementContent(
+    students: List<Student>,
+    transactions: List<FinancialTransaction>,
+    competenceMonth: String,
+    onCompetenceMonthChange: (String) -> Unit,
+    onGenerateMonthlyTuitions: () -> Unit,
+    onReceiveTuition: (Student, FinancialTransaction?) -> Unit
+) {
+    val billableStudents = remember(students) {
+        students.filter { it.status == StudentStatus.ATIVO.name || it.status == StudentStatus.PENDENTE.name }
+    }
+    val monthTuitions = remember(transactions, competenceMonth) {
+        transactions.filter {
+            it.category == TransactionCategory.MENSALIDADE.name &&
+                it.type == TransactionType.RECEITA.name &&
+                (it.competenceMonth.equals(competenceMonth, ignoreCase = true) ||
+                    it.title.contains(competenceMonth, ignoreCase = true))
+        }
+    }
+
+    val expectedCents = billableStudents.sumOf { it.monthlyFeeCents }
+    val receivedCents = monthTuitions.filter { it.status == TransactionStatus.PAGO.name }.sumOf { it.amountCents }
+    val openCents = monthTuitions.filter { it.status == TransactionStatus.PENDENTE.name }.sumOf { it.amountCents }
+    val compliancePercent = if (expectedCents > 0L) ((receivedCents * 100L) / expectedCents).toInt().coerceIn(0, 100) else 0
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = CobaltAccent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Controle de Mensalidades", style = MaterialTheme.typography.titleMedium)
+                        }
+                        OutlinedTextField(
+                            value = competenceMonth,
+                            onValueChange = { onCompetenceMonthChange(it.take(10)) },
+                            label = { Text("Mês") },
+                            singleLine = true,
+                            modifier = Modifier.width(116.dp)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text("Previsto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatCentsBrl(expectedCents), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Column {
+                            Text("Recebido", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatCentsBrl(receivedCents), style = MaterialTheme.typography.titleSmall, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Em Aberto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatCentsBrl(openCents), style = MaterialTheme.typography.titleSmall, color = AmberKinetic, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { compliancePercent / 100f },
+                        color = EmeraldPrimary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                    Text(
+                        text = "Adimplência em $competenceMonth: $compliancePercent% (${billableStudents.size} alunos elegíveis)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Button(
+                        onClick = onGenerateMonthlyTuitions,
+                        enabled = billableStudents.isNotEmpty(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("generate_monthly_tuitions_button")
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Gerar Cobranças de $competenceMonth")
+                    }
+                }
+            }
+        }
+
+        if (billableStudents.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Filled.Groups,
+                    title = "Nenhum aluno ativo ou pendente",
+                    subtitle = "Cadastre alunos com mensalidade na aba Alunos para controlar cobranças e baixas mensais."
+                )
+            }
+        } else {
+            items(billableStudents, key = { it.id }) { student ->
+                val matchingTxs = monthTuitions.filter { it.studentName.equals(student.name, ignoreCase = true) }
+                val paidTx = matchingTxs.firstOrNull { it.status == TransactionStatus.PAGO.name }
+                val pendingTx = matchingTxs.firstOrNull { it.status == TransactionStatus.PENDENTE.name }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(student.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${student.planName} • ${formatCentsBrl(student.monthlyFeeCents)} (Venc. dia ${student.dueDay})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            when {
+                                paidTx != null -> StatusPill(
+                                    label = "Paga (${PaymentMethod.fromRaw(paidTx.paymentMethod).label})",
+                                    containerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                    contentColor = EmeraldPrimary
+                                )
+                                pendingTx != null -> StatusPill(
+                                    label = "Em aberto • Venc. ${pendingTx.dueDate.ifBlank { "dia ${student.dueDay}" }}",
+                                    containerColor = AmberKinetic.copy(alpha = 0.16f),
+                                    contentColor = AmberKinetic
+                                )
+                                else -> StatusPill(
+                                    label = "Sem cobrança em $competenceMonth",
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (paidTx == null) {
+                            Button(
+                                onClick = { onReceiveTuition(student, pendingTx) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("receive_tuition_${student.id}")
+                            ) {
+                                Text("Receber", style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Mensalidade paga",
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsLedgerContent(
+    type: TransactionType,
+    transactions: List<FinancialTransaction>,
+    statusFilter: TransactionStatus?,
+    searchQuery: String,
+    onStatusFilterChange: (TransactionStatus?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onEdit: (FinancialTransaction) -> Unit,
+    onSettleOrReopen: (FinancialTransaction) -> Unit,
+    onDelete: (String) -> Unit,
+    onOpenAdd: () -> Unit
+) {
+    val isReceivable = type == TransactionType.RECEITA
+    val totalPaid = transactions.filter { it.status == TransactionStatus.PAGO.name }.sumOf { it.amountCents }
+    val totalOpen = transactions.filter { it.status == TransactionStatus.PENDENTE.name }.sumOf { it.amountCents }
+
+    val filtered = remember(transactions, statusFilter, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        transactions.filter { tx ->
+            val matchesStatus = statusFilter == null || tx.status == statusFilter.name
+            val matchesQuery = q.isEmpty() ||
+                tx.title.lowercase().contains(q) ||
+                tx.studentName.lowercase().contains(q) ||
+                TransactionCategory.fromRaw(tx.category).label.lowercase().contains(q)
+            matchesStatus && matchesQuery
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = if (isReceivable) "Em Aberto (A Receber)" else "Em Aberto (A Pagar)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formatCentsBrl(totalOpen),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isReceivable) AmberKinetic else CoralAlert,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = if (isReceivable) "Recebidos" else "Pagos",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = formatCentsBrl(totalPaid),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text(if (isReceivable) "Buscar conta, aluno ou categoria..." else "Buscar conta, fornecedor ou categoria...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = statusFilter == null,
+                    onClick = { onStatusFilterChange(null) },
+                    label = { Text("Todas (${transactions.size})") }
+                )
+                FilterChip(
+                    selected = statusFilter == TransactionStatus.PENDENTE,
+                    onClick = {
+                        onStatusFilterChange(if (statusFilter == TransactionStatus.PENDENTE) null else TransactionStatus.PENDENTE)
+                    },
+                    label = { Text("Em aberto (${transactions.count { it.status == TransactionStatus.PENDENTE.name }})") }
+                )
+                FilterChip(
+                    selected = statusFilter == TransactionStatus.PAGO,
+                    onClick = {
+                        onStatusFilterChange(if (statusFilter == TransactionStatus.PAGO) null else TransactionStatus.PAGO)
+                    },
+                    label = { Text(if (isReceivable) "Recebidas" else "Pagas") }
+                )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Filled.Payments,
+                    title = if (isReceivable) "Nenhuma conta a receber" else "Nenhuma conta a pagar",
+                    subtitle = if (isReceivable) {
+                        "Cadastre mensalidades, pacotes de planos ou recebimentos pendentes."
+                    } else {
+                        "Registre despesas fixas, folha de professores, manutenção e equipamentos."
+                    },
+                    actionLabel = if (isReceivable) "Nova Conta a Receber" else "Nova Conta a Pagar",
+                    onActionClick = onOpenAdd
+                )
+            }
+        } else {
+            items(filtered, key = { it.id }) { tx ->
+                TransactionCard(
+                    tx = tx,
+                    onEdit = { onEdit(tx) },
+                    onSettleOrReopen = { onSettleOrReopen(tx) },
+                    onDelete = { onDelete(tx.id) }
                 )
             }
         }
@@ -344,7 +887,8 @@ private fun FinanceSummaryBanner(
 @Composable
 private fun TransactionCard(
     tx: FinancialTransaction,
-    onTogglePaid: () -> Unit,
+    onEdit: () -> Unit,
+    onSettleOrReopen: () -> Unit,
     onDelete: () -> Unit
 ) {
     val isIncome = tx.type == TransactionType.RECEITA.name
@@ -358,69 +902,104 @@ private fun TransactionCard(
             .fillMaxWidth()
             .testTag("tx_card_${tx.id}")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(14.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f))
-            ) {
-                Icon(
-                    imageVector = if (isIncome) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                    contentDescription = null,
-                    tint = accent
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tx.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${TransactionCategory.fromRaw(tx.category).label} • ${PaymentMethod.fromRaw(tx.paymentMethod).label}" +
-                        if (tx.studentName.isNotBlank()) " • ${tx.studentName}" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(
-                        label = if (isPaid) "Pago" else "Pendente",
-                        containerColor = if (isPaid) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
-                        contentColor = if (isPaid) EmeraldPrimary else AmberKinetic
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.14f))
+                ) {
+                    Icon(
+                        imageVector = if (isIncome) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                        contentDescription = null,
+                        tint = accent
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tx.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = (if (isIncome) "+ " else "- ") + formatCentsBrl(tx.amountCents),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = accent,
-                        fontWeight = FontWeight.Bold
+                        text = buildList {
+                            add(TransactionCategory.fromRaw(tx.category).label)
+                            add(PaymentMethod.fromRaw(tx.paymentMethod).label)
+                            if (tx.studentName.isNotBlank()) add(tx.studentName)
+                        }.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (tx.dueDate.isNotBlank() || tx.competenceMonth.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = buildList {
+                                    if (tx.dueDate.isNotBlank()) add("Venc.: ${tx.dueDate}")
+                                    if (tx.competenceMonth.isNotBlank()) add("Comp.: ${tx.competenceMonth}")
+                                }.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
+                Text(
+                    text = (if (isIncome) "+ " else "- ") + formatCentsBrl(tx.amountCents),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = accent,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                IconButton(onClick = onTogglePaid, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = if (isPaid) "Marcar como pendente" else "Marcar como pago",
-                        tint = if (isPaid) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
-                        contentDescription = "Excluir lançamento",
-                        tint = MaterialTheme.colorScheme.error
-                    )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                StatusPill(
+                    label = if (isPaid) (if (isIncome) "Recebido" else "Pago") else "Em aberto",
+                    containerColor = if (isPaid) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
+                    contentColor = if (isPaid) EmeraldPrimary else AmberKinetic
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!isPaid) {
+                        Button(
+                            onClick = onSettleOrReopen,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = if (isIncome) EmeraldPrimary else CobaltAccent)
+                        ) {
+                            Text(if (isIncome) "Dar Baixa" else "Pagar", style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else {
+                        IconButton(onClick = onSettleOrReopen, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Reabrir como pendente",
+                                tint = EmeraldPrimary
+                            )
+                        }
+                    }
+                    IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Editar lançamento")
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Excluir lançamento",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -513,320 +1092,4 @@ private fun ComandaCard(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TransactionFormDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (FinancialTransaction) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var studentName by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(TransactionType.RECEITA) }
-    var category by remember { mutableStateOf(TransactionCategory.MENSALIDADE) }
-    var paymentMethod by remember { mutableStateOf(PaymentMethod.PIX) }
-    var status by remember { mutableStateOf(TransactionStatus.PAGO) }
-    var catMenu by remember { mutableStateOf(false) }
-    var methodMenu by remember { mutableStateOf(false) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Novo Lançamento") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                if (errorText != null) {
-                    Text(errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TransactionType.entries.forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t },
-                            label = { Text(t.label) }
-                        )
-                    }
-                    FilterChip(
-                        selected = status == TransactionStatus.PAGO,
-                        onClick = {
-                            status = if (status == TransactionStatus.PAGO) TransactionStatus.PENDENTE else TransactionStatus.PAGO
-                        },
-                        label = { Text(status.label) }
-                    )
-                }
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Descrição *") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("tx_title_input")
-                )
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Valor (R$) *") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("tx_amount_input")
-                )
-                OutlinedTextField(
-                    value = studentName,
-                    onValueChange = { studentName = it },
-                    label = { Text("Aluno / Pagador (opcional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                ExposedDropdownMenuBox(expanded = catMenu, onExpandedChange = { catMenu = it }) {
-                    OutlinedTextField(
-                        value = category.label,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Categoria") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catMenu) },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
-                        TransactionCategory.entries.forEach { c ->
-                            DropdownMenuItem(
-                                text = { Text(c.label) },
-                                onClick = {
-                                    category = c
-                                    catMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-                ExposedDropdownMenuBox(expanded = methodMenu, onExpandedChange = { methodMenu = it }) {
-                    OutlinedTextField(
-                        value = paymentMethod.label,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Forma de pagamento") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodMenu) },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = methodMenu, onDismissRequest = { methodMenu = false }) {
-                        PaymentMethod.entries.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m.label) },
-                                onClick = {
-                                    paymentMethod = m
-                                    methodMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cleanTitle = title.trim()
-                    val cents = parseBrlInputToCents(amountText)
-                    when {
-                        cleanTitle.isEmpty() -> errorText = "Informe a descrição."
-                        cents == null || cents <= 0L -> errorText = "Informe um valor maior que zero."
-                        else -> onConfirm(
-                            FinancialTransaction(
-                                title = cleanTitle,
-                                category = category.name,
-                                type = type.name,
-                                amountCents = cents,
-                                status = status.name,
-                                paymentMethod = paymentMethod.name,
-                                studentName = studentName.trim()
-                            )
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("save_tx_button")
-            ) {
-                Text("Registrar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        }
-    )
-}
-
-@Composable
-private fun ComandaFormDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (Comanda) -> Unit
-) {
-    var studentName by remember { mutableStateOf("") }
-    var itemLabel by remember { mutableStateOf("Água Mineral 500ml") }
-    var priceText by remember { mutableStateOf("6,00") }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Abrir Comanda") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (errorText != null) {
-                    Text(errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedTextField(
-                    value = studentName,
-                    onValueChange = { studentName = it },
-                    label = { Text("Aluno / Cliente *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = itemLabel,
-                    onValueChange = { itemLabel = it },
-                    label = { Text("Primeiro item *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = it },
-                    label = { Text("Valor (R$) *") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cleanStudent = studentName.trim()
-                    val cleanItem = itemLabel.trim()
-                    val cents = parseBrlInputToCents(priceText)
-                    when {
-                        cleanStudent.isEmpty() -> errorText = "Informe o aluno."
-                        cleanItem.isEmpty() -> errorText = "Informe o item."
-                        cents == null || cents < 0L -> errorText = "Valor inválido."
-                        else -> onConfirm(
-                            Comanda(
-                                studentName = cleanStudent,
-                                itemsSummary = cleanItem,
-                                itemsCount = 1L,
-                                totalCents = cents,
-                                status = ComandaStatus.ABERTA.name
-                            )
-                        )
-                    }
-                }
-            ) { Text("Abrir") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
-}
-
-@Composable
-private fun AddComandaItemDialog(
-    comanda: Comanda,
-    onDismiss: () -> Unit,
-    onConfirm: (String, Long) -> Unit
-) {
-    var itemLabel by remember { mutableStateOf("") }
-    var priceText by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Adicionar item • ${comanda.studentName}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (errorText != null) {
-                    Text(errorText.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedTextField(
-                    value = itemLabel,
-                    onValueChange = { itemLabel = it },
-                    label = { Text("Produto ou serviço *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { priceText = it },
-                    label = { Text("Valor (R$) *") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cleanItem = itemLabel.trim()
-                    val cents = parseBrlInputToCents(priceText)
-                    when {
-                        cleanItem.isEmpty() -> errorText = "Informe o produto."
-                        cents == null || cents <= 0L -> errorText = "Informe um valor maior que zero."
-                        else -> onConfirm(cleanItem, cents)
-                    }
-                }
-            ) { Text("Adicionar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
-}
-
-@Composable
-private fun CloseComandaDialog(
-    comanda: Comanda,
-    onDismiss: () -> Unit,
-    onConfirm: (PaymentMethod) -> Unit
-) {
-    var selectedMethod by remember { mutableStateOf(PaymentMethod.PIX) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Fechar Comanda") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "${comanda.studentName} • Total: ${formatCentsBrl(comanda.totalCents)}",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = "Escolha a forma de pagamento para registrar automaticamente no caixa:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    PaymentMethod.entries.forEach { method ->
-                        FilterChip(
-                            selected = selectedMethod == method,
-                            onClick = { selectedMethod = method },
-                            label = { Text(method.label) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selectedMethod) }) {
-                Text("Confirmar Recebimento")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
 }

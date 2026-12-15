@@ -58,8 +58,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import com.example.ROUTE_FINANCE
+import com.example.ROUTE_SCHEDULE
+import com.example.ROUTE_STUDENTS
+import com.example.ROUTE_USERS
+import com.example.ROUTE_WORKOUTS
+import com.example.data.ClassStatus
+import com.example.data.DayOfWeekBr
+import com.example.data.GymClass
 import com.example.data.Modality
 import com.example.data.Student
+import com.example.data.UserRole
 import com.example.data.bmiClassification
 import com.example.data.formatCentsBrl
 import com.example.ui.components.CashFlowBarChart
@@ -70,7 +83,6 @@ import com.example.ui.components.StudentStatusBadge
 import com.example.ui.components.WeeklyOccupancyChart
 import com.example.ui.theme.AmberKinetic
 import com.example.ui.theme.CobaltAccent
-import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ObsidianSlate
@@ -80,11 +92,18 @@ import com.example.ui.viewmodel.DashboardMetrics
 fun DashboardScreen(
     metrics: DashboardMetrics,
     managerName: String,
+    effectiveRole: UserRole,
+    canManageUsers: Boolean,
+    pendingRegistrationsCount: Int = 0,
+    classes: List<GymClass>,
     onQuickAddStudent: () -> Unit,
     onQuickAddTransaction: () -> Unit,
     onQuickAddClass: () -> Unit,
     onQuickAddWorkout: () -> Unit,
-    onNavigateToTab: (Int) -> Unit,
+    onNavigateToRoute: (String) -> Unit,
+    onOpenUsers: () -> Unit,
+    onOpenAppUpdates: () -> Unit,
+    hasAppUpdateAvailable: Boolean = false,
     onActivateStudent: (Student) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
@@ -97,188 +116,319 @@ fun DashboardScreen(
         item {
             StudioHeroHeader(
                 managerName = managerName,
+                effectiveRole = effectiveRole,
+                canManageUsers = canManageUsers,
+                pendingRegistrationsCount = pendingRegistrationsCount,
                 netBalanceCents = metrics.netBalanceCents,
                 activeStudents = metrics.activeStudents,
                 profitMarginPercent = metrics.profitMarginPercent,
+                occupancyPercent = metrics.occupancyPercent,
+                totalCheckIns = metrics.totalCheckIns,
+                classesCount = metrics.classesCount,
+                workoutsCount = metrics.workoutsCount,
+                hasAppUpdateAvailable = hasAppUpdateAvailable,
+                onOpenAppUpdates = onOpenAppUpdates,
+                onOpenUsers = onOpenUsers,
                 onSignOut = onSignOut
             )
         }
 
-        item {
-            QuickActionsRow(
-                onAddStudent = onQuickAddStudent,
-                onAddTransaction = onQuickAddTransaction,
-                onAddClass = onQuickAddClass,
-                onAddWorkout = onQuickAddWorkout
-            )
-        }
-
-        // KPI Grid — Frequência & Financeiro
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                KpiStatCard(
-                    title = "Frequência Total",
-                    value = "${metrics.totalCheckIns}",
-                    subtitle = "Média ${"%.1f".format(metrics.averageCheckInsPerStudent)}/aluno • ${metrics.occupancyPercent}% vagas",
-                    icon = Icons.Filled.HowToReg,
-                    accentColor = EmeraldPrimary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigateToTab(2) }
-                        .testTag("kpi_attendance_card")
-                )
-                KpiStatCard(
-                    title = "Alunos Ativos",
-                    value = "${metrics.activeStudents}",
-                    subtitle = "${metrics.totalStudents} cadastrados • ${metrics.pendingStudentsCount} alertas",
-                    icon = Icons.Filled.Groups,
-                    accentColor = CobaltAccent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigateToTab(1) }
-                        .testTag("kpi_students_card")
-                )
-            }
-        }
-
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                KpiStatCard(
-                    title = "Receita Paga",
-                    value = formatCentsBrl(metrics.revenuePaidCents),
-                    subtitle = "Ticket: ${formatCentsBrl(metrics.averageTicketCents)}",
-                    icon = Icons.Filled.TrendingUp,
-                    accentColor = EmeraldPrimary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigateToTab(3) }
-                        .testTag("kpi_revenue_card")
-                )
-                KpiStatCard(
-                    title = "Comandas & Espera",
-                    value = "${metrics.openComandasCount} / ${metrics.totalWaitlistCount}",
-                    subtitle = "${formatCentsBrl(metrics.openComandasTotalCents)} em aberto",
-                    icon = Icons.Filled.ReceiptLong,
-                    accentColor = AmberKinetic,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onNavigateToTab(3) }
-                        .testTag("kpi_comandas_card")
-                )
-            }
-        }
-
-        // Pillar 1: Frequência Semanal nas Turmas + Top Alunos Mais Frequentes
-        item {
-            WeeklyOccupancyChart(days = metrics.weeklyOccupancy)
-        }
-
-        if (metrics.topFrequentStudents.isNotEmpty()) {
-            item {
-                TopFrequencyCard(
-                    students = metrics.topFrequentStudents,
-                    onOpenStudents = { onNavigateToTab(1) }
-                )
-            }
-        }
-
-        // Pillar 2: Evolução de Treinos & Avaliações Físicas
-        item {
-            TrainingEvolutionCard(
-                metrics = metrics,
-                onOpenWorkouts = { onNavigateToTab(4) }
-            )
-        }
-
-        // Pillar 3: Resumo Financeiro para Gestores
-        item {
-            CashFlowBarChart(
-                revenueCents = metrics.revenuePaidCents,
-                expensesCents = metrics.expensesPaidCents,
-                pendingCents = metrics.pendingReceivablesCents
-            )
-        }
-
-        if (metrics.modalityCounts.isNotEmpty()) {
-            item {
-                ModalityBreakdownCard(modalityCounts = metrics.modalityCounts)
-            }
-        }
-
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Alertas de Retenção & Frequência",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (metrics.retentionAlerts.isNotEmpty()) {
-                    TextButton(onClick = { onNavigateToTab(1) }) {
-                        Text("Ver todos")
-                    }
-                }
-            }
-        }
-
-        if (metrics.retentionAlerts.isEmpty() && metrics.totalStudents == 0) {
-            item {
-                EmptyStateCard(
-                    icon = Icons.Filled.FitnessCenter,
-                    title = "Painel Integrado Treinando Bem pronto!",
-                    subtitle = "Cadastre seus primeiros alunos, monte a grade de turmas com vagas e acompanhe a evolução e o caixa em tempo real.",
-                    actionLabel = "Cadastrar Primeiro Aluno",
-                    onActionClick = onQuickAddStudent
-                )
-            }
-        } else if (metrics.retentionAlerts.isEmpty()) {
+        if (canManageUsers && pendingRegistrationsCount > 0) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = AmberKinetic.copy(alpha = 0.14f)),
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenUsers)
+                        .testTag("pending_registrations_banner")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = EmeraldPrimary
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(AmberKinetic.copy(alpha = 0.22f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ManageAccounts,
+                                contentDescription = null,
+                                tint = AmberKinetic
+                            )
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "100% em dia e frequentes!",
+                                text = "$pendingRegistrationsCount novo(s) cadastro(s) aguardando revisão",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Todos os alunos estão ativos e com check-ins registrados.",
+                                text = "Toque para promover para Professor, Administrativo ou vincular como Aluno.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onOpenUsers,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Promover")
+                        }
                     }
                 }
             }
-        } else {
-            items(metrics.retentionAlerts.take(5), key = { it.id }) { student ->
-                RetentionAlertCard(
-                    student = student,
-                    onActivate = { onActivateStudent(student) },
-                    onOpenStudents = { onNavigateToTab(1) }
+        }
+
+        item {
+            QuickActionsRow(
+                effectiveRole = effectiveRole,
+                onAddStudent = onQuickAddStudent,
+                onAddTransaction = onQuickAddTransaction,
+                onAddClass = onQuickAddClass,
+                onAddWorkout = onQuickAddWorkout,
+                onOpenSchedule = { onNavigateToRoute(ROUTE_SCHEDULE) },
+                onOpenWorkouts = { onNavigateToRoute(ROUTE_WORKOUTS) }
+            )
+        }
+
+        if (effectiveRole == UserRole.ALUNO) {
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    KpiStatCard(
+                        title = "Aulas na Grade",
+                        value = "${metrics.classesCount}",
+                        subtitle = "${metrics.occupancyPercent}% vagas preenchidas",
+                        icon = Icons.Filled.CalendarMonth,
+                        accentColor = EmeraldPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateToRoute(ROUTE_SCHEDULE) }
+                            .testTag("kpi_student_classes_card")
+                    )
+                    KpiStatCard(
+                        title = "Treinos & Avaliações",
+                        value = "${metrics.workoutsCount}",
+                        subtitle = "${metrics.assessmentsCount} avaliações físicas",
+                        icon = Icons.Filled.FitnessCenter,
+                        accentColor = CobaltAccent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateToRoute(ROUTE_WORKOUTS) }
+                            .testTag("kpi_student_workouts_card")
+                    )
+                }
+            }
+
+            item {
+                WeeklyOccupancyChart(days = metrics.weeklyOccupancy)
+            }
+
+            val activeClasses = classes.filter { it.classStatus != ClassStatus.CANCELADA.name }.take(4)
+            if (activeClasses.isNotEmpty()) {
+                item {
+                    StudentUpcomingClassesCard(
+                        classes = activeClasses,
+                        onOpenSchedule = { onNavigateToRoute(ROUTE_SCHEDULE) }
+                    )
+                }
+            }
+
+            item {
+                TrainingEvolutionCard(
+                    metrics = metrics,
+                    onOpenWorkouts = { onNavigateToRoute(ROUTE_WORKOUTS) }
                 )
+            }
+        } else {
+            // KPI Grid — Frequência & Alunos (Visível para equipe)
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    KpiStatCard(
+                        title = "Frequência Total",
+                        value = "${metrics.totalCheckIns}",
+                        subtitle = "Média ${"%.1f".format(metrics.averageCheckInsPerStudent)}/aluno • ${metrics.occupancyPercent}% vagas",
+                        icon = Icons.Filled.HowToReg,
+                        accentColor = EmeraldPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateToRoute(ROUTE_SCHEDULE) }
+                            .testTag("kpi_attendance_card")
+                    )
+                    KpiStatCard(
+                        title = "Alunos Ativos",
+                        value = "${metrics.activeStudents}",
+                        subtitle = "${metrics.totalStudents} cadastrados • ${metrics.pendingStudentsCount} alertas",
+                        icon = Icons.Filled.Groups,
+                        accentColor = CobaltAccent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateToRoute(ROUTE_STUDENTS) }
+                            .testTag("kpi_students_card")
+                    )
+                }
+            }
+
+            // KPIs Financeiros — Apenas Administrador Total
+            if (effectiveRole.canAccessFinance) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        KpiStatCard(
+                            title = "Receita Paga",
+                            value = formatCentsBrl(metrics.revenuePaidCents),
+                            subtitle = "Ticket: ${formatCentsBrl(metrics.averageTicketCents)}",
+                            icon = Icons.Filled.TrendingUp,
+                            accentColor = EmeraldPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigateToRoute(ROUTE_FINANCE) }
+                                .testTag("kpi_revenue_card")
+                        )
+                        KpiStatCard(
+                            title = "Comandas & Espera",
+                            value = "${metrics.openComandasCount} / ${metrics.totalWaitlistCount}",
+                            subtitle = "${formatCentsBrl(metrics.openComandasTotalCents)} em aberto",
+                            icon = Icons.Filled.ReceiptLong,
+                            accentColor = AmberKinetic,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigateToRoute(ROUTE_FINANCE) }
+                                .testTag("kpi_comandas_card")
+                        )
+                    }
+                }
+            }
+
+            // Pillar 1: Frequência Semanal nas Turmas + Top Alunos Mais Frequentes
+            item {
+                WeeklyOccupancyChart(days = metrics.weeklyOccupancy)
+            }
+
+            if (metrics.topFrequentStudents.isNotEmpty()) {
+                item {
+                    TopFrequencyCard(
+                        students = metrics.topFrequentStudents,
+                        onOpenStudents = { onNavigateToRoute(ROUTE_STUDENTS) }
+                    )
+                }
+            }
+
+            // Pillar 2: Evolução de Treinos & Avaliações Físicas
+            item {
+                TrainingEvolutionCard(
+                    metrics = metrics,
+                    onOpenWorkouts = { onNavigateToRoute(ROUTE_WORKOUTS) }
+                )
+            }
+
+            // Pillar 3: Resumo Financeiro — Apenas Administrador Total
+            if (effectiveRole.canAccessFinance) {
+                item {
+                    CashFlowBarChart(
+                        revenueCents = metrics.revenuePaidCents,
+                        expensesCents = metrics.expensesPaidCents,
+                        pendingCents = metrics.pendingReceivablesCents
+                    )
+                }
+            }
+
+            if (metrics.modalityCounts.isNotEmpty()) {
+                item {
+                    ModalityBreakdownCard(modalityCounts = metrics.modalityCounts)
+                }
+            }
+
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Alertas de Retenção & Frequência",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (metrics.retentionAlerts.isNotEmpty()) {
+                        TextButton(onClick = { onNavigateToRoute(ROUTE_STUDENTS) }) {
+                            Text("Ver todos")
+                        }
+                    }
+                }
+            }
+
+            if (metrics.retentionAlerts.isEmpty() && metrics.totalStudents == 0) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Filled.FitnessCenter,
+                        title = "Painel Integrado Treinando Bem pronto!",
+                        subtitle = if (effectiveRole.canEditStudents) {
+                            "Cadastre seus primeiros alunos, monte a grade de turmas com vagas e acompanhe a evolução em tempo real."
+                        } else {
+                            "Gerencie as turmas, registre presenças e prescreva treinos e avaliações físicas."
+                        },
+                        actionLabel = if (effectiveRole.canEditStudents) "Cadastrar Primeiro Aluno" else "Abrir Agenda de Aulas",
+                        onActionClick = if (effectiveRole.canEditStudents) onQuickAddStudent else {
+                            { onNavigateToRoute(ROUTE_SCHEDULE) }
+                        }
+                    )
+                }
+            } else if (metrics.retentionAlerts.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = EmeraldPrimary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "100% em dia e frequentes!",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Todos os alunos estão ativos e com check-ins registrados.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(metrics.retentionAlerts.take(5), key = { it.id }) { student ->
+                    RetentionAlertCard(
+                        student = student,
+                        canEditStudents = effectiveRole.canEditStudents,
+                        canAccessFinance = effectiveRole.canAccessFinance,
+                        onActivate = { onActivateStudent(student) },
+                        onOpenStudents = { onNavigateToRoute(ROUTE_STUDENTS) }
+                    )
+                }
             }
         }
 
@@ -289,9 +439,19 @@ fun DashboardScreen(
 @Composable
 private fun StudioHeroHeader(
     managerName: String,
+    effectiveRole: UserRole,
+    canManageUsers: Boolean,
+    pendingRegistrationsCount: Int,
     netBalanceCents: Long,
     activeStudents: Int,
     profitMarginPercent: Int,
+    occupancyPercent: Int,
+    totalCheckIns: Long,
+    classesCount: Int,
+    workoutsCount: Int,
+    hasAppUpdateAvailable: Boolean,
+    onOpenAppUpdates: () -> Unit,
+    onOpenUsers: () -> Unit,
     onSignOut: () -> Unit
 ) {
     Box(
@@ -333,12 +493,30 @@ private fun StudioHeroHeader(
                         onWhiteBadge = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "CENTRO INTEGRADO • PAINEL DO GESTOR",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldBright,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "CENTRO INTEGRADO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            color = EmeraldBright.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = effectiveRole.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldBright,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Olá, $managerName",
                         style = MaterialTheme.typography.bodyMedium,
@@ -347,17 +525,63 @@ private fun StudioHeroHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
-                    onClick = onSignOut,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("sign_out_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = "Sair da conta",
-                        tint = Color.White
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenAppUpdates,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_app_updates_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (hasAppUpdateAvailable) {
+                                    Badge(containerColor = AmberKinetic)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = "Atualizações automáticas do aplicativo",
+                                tint = if (hasAppUpdateAvailable) AmberKinetic else Color.White
+                            )
+                        }
+                    }
+                    if (canManageUsers) {
+                        IconButton(
+                            onClick = onOpenUsers,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("open_users_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (pendingRegistrationsCount > 0) {
+                                        Badge(containerColor = AmberKinetic) {
+                                            Text(pendingRegistrationsCount.toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ManageAccounts,
+                                    contentDescription = "Gerenciar perfis e acessos",
+                                    tint = if (pendingRegistrationsCount > 0) AmberKinetic else EmeraldBright
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Sair da conta",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
 
@@ -373,28 +597,84 @@ private fun StudioHeroHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Saldo Líquido (Margem $profitMarginPercent%)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFCBD5E1)
-                        )
-                        Text(
-                            text = formatCentsBrl(netBalanceCents),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = EmeraldBright
-                        )
-                    }
-                    Surface(
-                        color = EmeraldBright.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = "$activeStudents ativos",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldBright,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                    when {
+                        effectiveRole.canAccessFinance -> {
+                            Column {
+                                Text(
+                                    text = "Saldo Líquido (Margem $profitMarginPercent%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFCBD5E1)
+                                )
+                                Text(
+                                    text = formatCentsBrl(netBalanceCents),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = EmeraldBright
+                                )
+                            }
+                            Surface(
+                                color = EmeraldBright.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "$activeStudents ativos",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldBright,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        effectiveRole == UserRole.ALUNO -> {
+                            Column {
+                                Text(
+                                    text = "Portal do Aluno • Treinando Bem",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFCBD5E1)
+                                )
+                                Text(
+                                    text = "$classesCount aula(s) • $workoutsCount treino(s)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = EmeraldBright
+                                )
+                            }
+                            Surface(
+                                color = EmeraldBright.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "Acesso Aluno",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldBright,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Column {
+                                Text(
+                                    text = "Operação • Frequência & Grade",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFCBD5E1)
+                                )
+                                Text(
+                                    text = "$occupancyPercent% ocupação • $totalCheckIns check-ins",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = EmeraldBright
+                                )
+                            }
+                            Surface(
+                                color = EmeraldBright.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "$activeStudents ativos",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldBright,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -591,47 +871,137 @@ private fun TrainingEvolutionCard(
 
 @Composable
 private fun QuickActionsRow(
+    effectiveRole: UserRole,
     onAddStudent: () -> Unit,
     onAddTransaction: () -> Unit,
     onAddClass: () -> Unit,
-    onAddWorkout: () -> Unit
+    onAddWorkout: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenWorkouts: () -> Unit
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        QuickActionButton(
-            icon = Icons.Filled.AddCircle,
-            label = "Aluno",
-            onClick = onAddStudent,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_student")
-        )
-        QuickActionButton(
-            icon = Icons.Filled.PointOfSale,
-            label = "Venda",
-            onClick = onAddTransaction,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_transaction")
-        )
-        QuickActionButton(
-            icon = Icons.Filled.CalendarMonth,
-            label = "Aula",
-            onClick = onAddClass,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_class")
-        )
-        QuickActionButton(
-            icon = Icons.Filled.FitnessCenter,
-            label = "Treino",
-            onClick = onAddWorkout,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_workout")
-        )
+        if (effectiveRole == UserRole.ALUNO) {
+            QuickActionButton(
+                icon = Icons.Filled.CalendarMonth,
+                label = "Reservar Aula",
+                onClick = onOpenSchedule,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_student_schedule")
+            )
+            QuickActionButton(
+                icon = Icons.Filled.FitnessCenter,
+                label = "Meus Treinos",
+                onClick = onOpenWorkouts,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_student_workouts")
+            )
+        } else {
+            if (effectiveRole.canEditStudents) {
+                QuickActionButton(
+                    icon = Icons.Filled.AddCircle,
+                    label = "Aluno",
+                    onClick = onAddStudent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_add_student")
+                )
+            }
+            if (effectiveRole.canAccessFinance) {
+                QuickActionButton(
+                    icon = Icons.Filled.PointOfSale,
+                    label = "Venda",
+                    onClick = onAddTransaction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_add_transaction")
+                )
+            }
+            QuickActionButton(
+                icon = Icons.Filled.CalendarMonth,
+                label = "Aula",
+                onClick = onAddClass,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_add_class")
+            )
+            QuickActionButton(
+                icon = Icons.Filled.FitnessCenter,
+                label = "Treino",
+                onClick = onAddWorkout,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("quick_add_workout")
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudentUpcomingClassesCard(
+    classes: List<GymClass>,
+    onOpenSchedule: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenSchedule)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Próximas Aulas & Vagas",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                TextButton(onClick = onOpenSchedule) {
+                    Text("Reservar")
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            classes.forEach { cls ->
+                val enrolled = maxOf(cls.enrolledCount, cls.reservedStudentNames.size.toLong())
+                val freeSpots = (cls.maxCapacity - enrolled).coerceAtLeast(0L)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = cls.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${DayOfWeekBr.fromRaw(cls.dayOfWeek).label} • ${cls.timeSlot} • Prof. ${cls.instructor}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    StatusPill(
+                        label = if (freeSpots > 0L) "$freeSpots vagas" else "Espera",
+                        containerColor = if (freeSpots > 0L) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
+                        contentColor = if (freeSpots > 0L) EmeraldPrimary else AmberKinetic
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -726,6 +1096,8 @@ private fun ModalityBreakdownCard(modalityCounts: List<Pair<Modality, Int>>) {
 @Composable
 private fun RetentionAlertCard(
     student: Student,
+    canEditStudents: Boolean,
+    canAccessFinance: Boolean,
     onActivate: () -> Unit,
     onOpenStudents: () -> Unit
 ) {
@@ -768,24 +1140,33 @@ private fun RetentionAlertCard(
                 ) {
                     StudentStatusBadge(student.status)
                     Text(
-                        text = if (student.checkInsCount == 0L) "0 check-ins" else formatCentsBrl(student.monthlyFeeCents),
+                        text = when {
+                            student.checkInsCount == 0L -> "0 check-ins"
+                            canAccessFinance -> formatCentsBrl(student.monthlyFeeCents)
+                            else -> Modality.fromRaw(student.modality).label
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Button(
-                onClick = onActivate,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AttachMoney,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Regularizar", style = MaterialTheme.typography.labelMedium)
+            if (canEditStudents) {
+                Button(
+                    onClick = onActivate,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                ) {
+                    Icon(
+                        imageVector = if (canAccessFinance) Icons.Filled.AttachMoney else Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (canAccessFinance) "Regularizar" else "Ativar",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
         }
     }
