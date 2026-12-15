@@ -9,6 +9,7 @@
     <string name="nav_schedule">Agenda</string>
     <string name="nav_finance">Caixa</string>
     <string name="nav_workouts">Treinos</string>
+    <string name="nav_partners">Parceiros</string>
     <string name="nav_users">Acessos</string>
     <string name="updates_title">Atualizações do App</string>
 </resources>

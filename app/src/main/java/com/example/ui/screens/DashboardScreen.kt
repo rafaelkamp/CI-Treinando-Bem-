@@ -30,10 +30,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -43,10 +45,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
 import com.example.ROUTE_FINANCE
+import com.example.ROUTE_PARTNERS
 import com.example.ROUTE_SCHEDULE
 import com.example.ROUTE_STUDENTS
 import com.example.ROUTE_USERS
@@ -74,10 +79,13 @@ import com.example.data.ClassStatus
 import com.example.data.DayOfWeekBr
 import com.example.data.GymClass
 import com.example.data.Modality
+import com.example.data.PartnerServiceAttendance
+import com.example.data.PartnerServiceType
 import com.example.data.Student
 import com.example.data.UserRole
 import com.example.data.bmiClassification
 import com.example.data.formatCentsBrl
+import com.example.data.summarizePartnerAttendances
 import com.example.ui.components.CashFlowBarChart
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.KpiStatCard
@@ -99,10 +107,13 @@ fun DashboardScreen(
     canManageUsers: Boolean,
     pendingRegistrationsCount: Int = 0,
     classes: List<GymClass>,
+    partnerAttendances: List<PartnerServiceAttendance> = emptyList(),
     onQuickAddStudent: () -> Unit,
     onQuickAddTransaction: () -> Unit,
     onQuickAddClass: () -> Unit,
     onQuickAddWorkout: () -> Unit,
+    onQuickAddPartner: () -> Unit = {},
+    onOpenPartners: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit,
     onOpenUsers: () -> Unit,
     onOpenAppUpdates: () -> Unit,
@@ -318,6 +329,16 @@ fun DashboardScreen(
                         )
                     }
                 }
+            }
+
+            // Card de Serviços Terceiros (Massoterapia, Funcional, Musculação)
+            item {
+                PartnerServicesShortcutCard(
+                    attendances = partnerAttendances,
+                    canAccessFinance = effectiveRole.canAccessFinance,
+                    onQuickAdd = onQuickAddPartner,
+                    onOpenDashboard = onOpenPartners
+                )
             }
 
             // Pillar 1: Frequência Semanal nas Turmas + Top Alunos Mais Frequentes
@@ -1234,3 +1255,169 @@ private fun RetentionAlertCard(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PartnerServicesShortcutCard(
+    attendances: List<PartnerServiceAttendance>,
+    canAccessFinance: Boolean,
+    onQuickAdd: () -> Unit,
+    onOpenDashboard: () -> Unit
+) {
+    val currentMonth = remember { currentCompetenceMonth() }
+    val monthItems = remember(attendances, currentMonth) {
+        attendances.filter { it.competenceMonth.equals(currentMonth, ignoreCase = true) }
+    }
+    val summary = remember(monthItems) { summarizePartnerAttendances(monthItems) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDashboard)
+            .testTag("dashboard_partner_services_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(CobaltAccent.copy(alpha = 0.14f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Handshake,
+                            contentDescription = null,
+                            tint = CobaltAccent
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Serviços Terceiros ($currentMonth)",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Massoterapia • Funcional • Musculação",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                StatusPill(
+                    label = "${summary.totalAttendances} atend.",
+                    containerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                    contentColor = EmeraldPrimary
+                )
+            }
+
+            if (summary.byService.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    summary.byService.forEach { svc ->
+                        StatusPill(
+                            label = "${svc.serviceType.shortLabel}: ${svc.count}",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (canAccessFinance && summary.totalAttendances > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Repasse Estúdio",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formatCentsBrl(summary.totalStudioFeeCents),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pendente Acerto",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formatCentsBrl(summary.pendingStudioFeeCents),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (summary.pendingStudioFeeCents > 0L) AmberKinetic else EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = onQuickAdd,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_quick_add_partner")
+                ) {
+                    Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Registrar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = onOpenDashboard,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .testTag("dashboard_open_partners_button")
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Dashboard / Enviar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+

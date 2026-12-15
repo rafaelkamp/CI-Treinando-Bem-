@@ -32,11 +32,13 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.Comanda
 import com.example.data.ComandaStatus
 import com.example.data.FinancialTransaction
+import com.example.data.PartnerServiceAttendance
 import com.example.data.PaymentMethod
 import com.example.data.Student
 import com.example.data.StudentStatus
@@ -76,6 +79,7 @@ import com.example.data.TransactionStatus
 import com.example.data.TransactionType
 import com.example.data.formatCentsBrl
 import com.example.data.summarizeCashFlow
+import com.example.data.summarizePartnerAttendances
 import com.example.ui.components.CashFlowBarChart
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
@@ -101,6 +105,7 @@ fun FinanceScreen(
     transactionsState: UiState<List<FinancialTransaction>>,
     comandasState: UiState<List<Comanda>>,
     students: List<Student>,
+    partnerAttendances: List<PartnerServiceAttendance> = emptyList(),
     managerName: String,
     showTransactionDialog: Boolean,
     onOpenTransactionDialog: () -> Unit,
@@ -115,6 +120,7 @@ fun FinanceScreen(
     onAddItemToComanda: (Comanda, String, Long) -> Unit,
     onCloseComanda: (Comanda, PaymentMethod) -> Unit,
     onDeleteComanda: (String) -> Unit,
+    onOpenPartners: () -> Unit = {},
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -236,6 +242,7 @@ fun FinanceScreen(
                         is UiState.Success -> {
                             CashFlowOverviewContent(
                                 transactions = allTxs,
+                                partnerAttendances = partnerAttendances,
                                 onEditTransaction = { tx ->
                                     editingTransaction = tx
                                     onOpenTransactionDialog()
@@ -252,7 +259,8 @@ fun FinanceScreen(
                                     editingTransaction = null
                                     defaultTxType = TransactionType.RECEITA
                                     onOpenTransactionDialog()
-                                }
+                                },
+                                onOpenPartners = onOpenPartners
                             )
                         }
                     }
@@ -447,13 +455,21 @@ fun FinanceScreen(
 @Composable
 private fun CashFlowOverviewContent(
     transactions: List<FinancialTransaction>,
+    partnerAttendances: List<PartnerServiceAttendance>,
     onEditTransaction: (FinancialTransaction) -> Unit,
     onSettleOrReopen: (FinancialTransaction) -> Unit,
     onDeleteTransaction: (String) -> Unit,
-    onOpenAdd: () -> Unit
+    onOpenAdd: () -> Unit,
+    onOpenPartners: () -> Unit
 ) {
     val summary = remember(transactions) { summarizeCashFlow(transactions) }
     val paidTxs = remember(transactions) { transactions.filter { it.status == TransactionStatus.PAGO.name } }
+    val currentMonth = remember { currentCompetenceMonth() }
+    val monthPartnerSummary = remember(partnerAttendances, currentMonth) {
+        summarizePartnerAttendances(
+            partnerAttendances.filter { it.competenceMonth.equals(currentMonth, ignoreCase = true) }
+        )
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
@@ -594,6 +610,95 @@ private fun CashFlowOverviewContent(
                 expensesCents = summary.realizedExpenseCents,
                 pendingCents = summary.pendingReceivableCents
             )
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Handshake,
+                                contentDescription = null,
+                                tint = CobaltAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Repasses de Terceiros ($currentMonth)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Massoterapia • Funcional • Musculação",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalButton(
+                            onClick = onOpenPartners,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("finance_open_partners_button")
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Abrir", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Atendimentos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text("${monthPartnerSummary.totalAttendances}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Repasse Estúdio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(
+                                text = formatCentsBrl(monthPartnerSummary.totalStudioFeeCents),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                            Text("Pendente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(
+                                text = formatCentsBrl(monthPartnerSummary.pendingStudioFeeCents),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (monthPartnerSummary.pendingStudioFeeCents > 0L) AmberKinetic else EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (paidTxs.isNotEmpty()) {

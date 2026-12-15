@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Payments
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.Badge
@@ -102,6 +104,7 @@ import com.example.data.AppUpdateManagerHelper
 import com.example.data.AppUpdatePreferences
 import com.example.data.GitHubUpdateStatus
 import com.example.data.GymClass
+import com.example.data.PartnerServiceAttendance
 import com.example.data.PlayUpdateStatus
 import com.example.data.ResolvedSession
 import com.example.data.Student
@@ -115,6 +118,7 @@ import com.example.ui.screens.AppUpdateBanner
 import com.example.ui.screens.AppUpdateSheet
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FinanceScreen
+import com.example.ui.screens.PartnerServicesScreen
 import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.StudentsScreen
 import com.example.ui.screens.UsersScreen
@@ -136,6 +140,7 @@ const val ROUTE_STUDENTS = "students"
 const val ROUTE_SCHEDULE = "schedule"
 const val ROUTE_FINANCE = "finance"
 const val ROUTE_WORKOUTS = "workouts"
+const val ROUTE_PARTNERS = "partners"
 const val ROUTE_USERS = "users"
 
 private data class NavDestinationItem(
@@ -152,13 +157,14 @@ private val studioDestinations = listOf(
     NavDestinationItem(ROUTE_SCHEDULE, R.string.nav_schedule, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_schedule"),
     NavDestinationItem(ROUTE_FINANCE, R.string.nav_finance, Icons.Filled.Payments, Icons.Outlined.Payments, "nav_finance"),
     NavDestinationItem(ROUTE_WORKOUTS, R.string.nav_workouts, Icons.Filled.FitnessCenter, Icons.Outlined.FitnessCenter, "nav_workouts"),
+    NavDestinationItem(ROUTE_PARTNERS, R.string.nav_partners, Icons.Filled.Handshake, Icons.Outlined.Handshake, "nav_partners"),
     NavDestinationItem(ROUTE_USERS, R.string.nav_users, Icons.Filled.ManageAccounts, Icons.Outlined.ManageAccounts, "nav_users")
 )
 
 private fun isRouteAllowedForRole(route: String, role: UserRole): Boolean =
     when (route) {
         ROUTE_DASHBOARD, ROUTE_SCHEDULE, ROUTE_WORKOUTS -> true
-        ROUTE_STUDENTS -> role.canViewStudents
+        ROUTE_STUDENTS, ROUTE_PARTNERS -> role.canViewStudents
         ROUTE_FINANCE -> role.canAccessFinance
         ROUTE_USERS -> role.canManageUsers
         else -> false
@@ -387,6 +393,7 @@ fun StudioAppShell(session: ResolvedSession) {
     val comandasState by viewModel.comandasState.collectAsStateWithLifecycle()
     val workoutsState by viewModel.workoutsState.collectAsStateWithLifecycle()
     val assessmentsState by viewModel.assessmentsState.collectAsStateWithLifecycle()
+    val partnerAttendancesState by viewModel.partnerAttendancesState.collectAsStateWithLifecycle()
     val studioUsersState by viewModel.studioUsersState.collectAsStateWithLifecycle()
     val pendingRegistrationsCount by viewModel.pendingRegistrationsCount.collectAsStateWithLifecycle()
     val autoUpdateSettings by viewModel.autoUpdateSettings.collectAsStateWithLifecycle()
@@ -404,7 +411,9 @@ fun StudioAppShell(session: ResolvedSession) {
 
     val bottomDestinations = remember(effectiveRole) {
         studioDestinations.filter { item ->
-            item.route != ROUTE_USERS && isRouteAllowedForRole(item.route, effectiveRole)
+            item.route != ROUTE_USERS &&
+                item.route != ROUTE_PARTNERS &&
+                isRouteAllowedForRole(item.route, effectiveRole)
         }
     }
 
@@ -424,6 +433,10 @@ fun StudioAppShell(session: ResolvedSession) {
 
     var showWorkoutDialog by remember { mutableStateOf(false) }
     var editingWorkout by remember { mutableStateOf<WorkoutPlan?>(null) }
+
+    var showPartnerDialog by remember { mutableStateOf(false) }
+    var editingPartnerAttendance by remember { mutableStateOf<PartnerServiceAttendance?>(null) }
+
     var showUpdateSheet by remember { mutableStateOf(false) }
     var autoOpenedGitHubTag by remember { mutableStateOf<String?>(null) }
 
@@ -693,6 +706,7 @@ fun StudioAppShell(session: ResolvedSession) {
                                     canManageUsers = effectiveCanManageUsers,
                                     pendingRegistrationsCount = visiblePendingRegistrations,
                                     classes = (classesState as? UiState.Success)?.data.orEmpty(),
+                                    partnerAttendances = (partnerAttendancesState as? UiState.Success)?.data.orEmpty(),
                                     onQuickAddStudent = {
                                         if (effectiveRole.canEditStudents) {
                                             editingStudent = null
@@ -720,6 +734,14 @@ fun StudioAppShell(session: ResolvedSession) {
                                             navigateToRoute(ROUTE_WORKOUTS)
                                         }
                                     },
+                                    onQuickAddPartner = {
+                                        if (effectiveRole.canViewStudents) {
+                                            editingPartnerAttendance = null
+                                            showPartnerDialog = true
+                                            navigateToRoute(ROUTE_PARTNERS)
+                                        }
+                                    },
+                                    onOpenPartners = { navigateToRoute(ROUTE_PARTNERS) },
                                     onNavigateToRoute = { route -> navigateToRoute(route) },
                                     onOpenUsers = { navigateToRoute(ROUTE_USERS) },
                                     onOpenAppUpdates = { showUpdateSheet = true },
@@ -819,6 +841,7 @@ fun StudioAppShell(session: ResolvedSession) {
                                         transactionsState = transactionsState,
                                         comandasState = comandasState,
                                         students = (studentsState as? UiState.Success)?.data.orEmpty(),
+                                        partnerAttendances = (partnerAttendancesState as? UiState.Success)?.data.orEmpty(),
                                         managerName = session.displayName,
                                         showTransactionDialog = showTransactionDialog,
                                         onOpenTransactionDialog = { showTransactionDialog = true },
@@ -848,6 +871,7 @@ fun StudioAppShell(session: ResolvedSession) {
                                             viewModel.closeComanda(cmd, method)
                                         },
                                         onDeleteComanda = { viewModel.deleteComanda(it) },
+                                        onOpenPartners = { navigateToRoute(ROUTE_PARTNERS) },
                                         onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                                     )
                                 }
@@ -877,6 +901,52 @@ fun StudioAppShell(session: ResolvedSession) {
                                     onSaveAssessment = { viewModel.saveAssessment(it) },
                                     onDeleteAssessment = { viewModel.deleteAssessment(it) }
                                 )
+                            }
+
+                            composable(ROUTE_PARTNERS) {
+                                if (!effectiveRole.canViewStudents) {
+                                    RestrictedAccessScreen(
+                                        moduleTitle = "Serviços Terceiros & Espaço",
+                                        onBackToDashboard = { navigateToRoute(ROUTE_DASHBOARD) }
+                                    )
+                                } else {
+                                    PartnerServicesScreen(
+                                        attendancesState = partnerAttendancesState,
+                                        students = (studentsState as? UiState.Success)?.data.orEmpty(),
+                                        managerName = session.displayName,
+                                        canAccessFinance = effectiveRole.canAccessFinance,
+                                        canDelete = effectiveRole.canEditStudents,
+                                        showFormDialog = showPartnerDialog,
+                                        editingAttendance = editingPartnerAttendance,
+                                        onOpenAddDialog = {
+                                            editingPartnerAttendance = null
+                                            showPartnerDialog = true
+                                        },
+                                        onOpenEditDialog = { attendance ->
+                                            editingPartnerAttendance = attendance
+                                            showPartnerDialog = true
+                                        },
+                                        onDismissFormDialog = { showPartnerDialog = false },
+                                        onSaveAttendance = { attendance ->
+                                            viewModel.savePartnerAttendance(attendance)
+                                            showPartnerDialog = false
+                                        },
+                                        onToggleSettlement = { attendance ->
+                                            viewModel.togglePartnerSettlement(attendance)
+                                        },
+                                        onSettleMonthBatch = { month, provider, recordInCashFlow, method ->
+                                            viewModel.settlePartnerMonthBatch(
+                                                competenceMonth = month,
+                                                providerFilter = provider,
+                                                recordInCashFlow = recordInCashFlow,
+                                                paymentMethod = method
+                                            )
+                                        },
+                                        onDeleteAttendance = { viewModel.deletePartnerAttendance(it) },
+                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onBack = { navigateToRoute(ROUTE_DASHBOARD) }
+                                    )
+                                }
                             }
 
                             composable(ROUTE_USERS) {

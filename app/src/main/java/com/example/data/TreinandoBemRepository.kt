@@ -389,6 +389,9 @@ class TreinandoBemRepository(
     fun observeAssessments(workspaceOwnerUid: String): Flow<List<PhysicalAssessment>> =
         observeUserCollection(workspaceOwnerUid, "assessments", "createdAt", Query.Direction.DESCENDING, PhysicalAssessment::class.java)
 
+    fun observePartnerAttendances(workspaceOwnerUid: String): Flow<List<PartnerServiceAttendance>> =
+        observeUserCollection(workspaceOwnerUid, "partner_attendances", "createdAt", Query.Direction.DESCENDING, PartnerServiceAttendance::class.java)
+
     // --- STUDENTS ---
 
     suspend fun saveStudent(workspaceOwnerUid: String, student: Student): Result<Unit> {
@@ -1267,6 +1270,202 @@ class TreinandoBemRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- PARTNER / THIRD-PARTY SERVICES ---
+
+    suspend fun savePartnerAttendance(
+        workspaceOwnerUid: String,
+        attendance: PartnerServiceAttendance,
+        canEditFinance: Boolean
+    ): Result<Unit> {
+        val isNew = attendance.id.isBlank()
+        var docPath = "users/$workspaceOwnerUid/partner_attendances"
+        return try {
+            val ownerUid = requireWorkspaceUid(workspaceOwnerUid)
+            val cleanProvider = attendance.providerName.trim().take(80)
+            val cleanClient = attendance.clientName.trim().take(80)
+            val cleanDate = attendance.serviceDate.trim().take(20)
+            val cleanMonth = attendance.competenceMonth.trim().take(16)
+            require(cleanProvider.isNotEmpty()) { "Informe o profissional/parceiro terceiro." }
+            require(cleanClient.isNotEmpty()) { "Informe o cliente ou aluno atendido." }
+            require(cleanDate.length >= 4) { "Informe a data do atendimento." }
+            require(cleanMonth.length >= 4) { "Informe a competência (mm/aaaa)." }
+
+            val serviceEnum = PartnerServiceType.fromRaw(attendance.serviceType)
+            val cleanTime = attendance.timeSlot.trim().take(20)
+            val cleanRoom = attendance.roomOrSpace.trim().ifEmpty { serviceEnum.defaultSpace }.take(40)
+            val cleanNotes = attendance.notes.trim().take(300)
+
+            val grossCents = if (canEditFinance) attendance.grossAmountCents.coerceIn(0L, 100_000_000L) else 0L
+            val sharePct = if (canEditFinance) attendance.studioSharePercent.coerceIn(0L, 100L) else serviceEnum.defaultSharePercent
+            val feeCents = if (canEditFinance) attendance.studioFeeCents.coerceIn(0L, 100_000_000L) else 0L
+            val settlement = if (canEditFinance) {
+                PartnerSettlementStatus.fromRaw(attendance.settlementStatus).name
+            } else {
+                PartnerSettlementStatus.PENDENTE.name
+            }
+
+            val colRef = db.collection("users").document(ownerUid).collection("partner_attendances")
+            if (isNew) {
+                val docRef = colRef.document()
+                docPath = docRef.path
+                docRef.set(
+                    mapOf(
+                        "userId" to ownerUid,
+                        "providerName" to cleanProvider,
+                        "serviceType" to serviceEnum.name,
+                        "clientName" to cleanClient,
+                        "serviceDate" to cleanDate,
+                        "competenceMonth" to cleanMonth,
+                        "timeSlot" to cleanTime,
+                        "roomOrSpace" to cleanRoom,
+                        "grossAmountCents" to grossCents,
+                        "studioSharePercent" to sharePct,
+                        "studioFeeCents" to feeCents,
+                        "settlementStatus" to settlement,
+                        "notes" to cleanNotes,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val docRef = colRef.document(attendance.id)
+                docPath = docRef.path
+                val updatePayload = if (canEditFinance) {
+                    mapOf(
+                        "providerName" to cleanProvider,
+                        "serviceType" to serviceEnum.name,
+                        "clientName" to cleanClient,
+                        "serviceDate" to cleanDate,
+                        "competenceMonth" to cleanMonth,
+                        "timeSlot" to cleanTime,
+                        "roomOrSpace" to cleanRoom,
+                        "grossAmountCents" to grossCents,
+                        "studioSharePercent" to sharePct,
+                        "studioFeeCents" to feeCents,
+                        "settlementStatus" to settlement,
+                        "notes" to cleanNotes,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                } else {
+                    mapOf(
+                        "providerName" to cleanProvider,
+                        "serviceType" to serviceEnum.name,
+                        "clientName" to cleanClient,
+                        "serviceDate" to cleanDate,
+                        "competenceMonth" to cleanMonth,
+                        "timeSlot" to cleanTime,
+                        "roomOrSpace" to cleanRoom,
+                        "notes" to cleanNotes,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                }
+                docRef.update(updatePayload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updatePartnerSettlementStatus(
+        workspaceOwnerUid: String,
+        attendanceId: String,
+        status: PartnerSettlementStatus
+    ): Result<Unit> {
+        var docPath = "users/$workspaceOwnerUid/partner_attendances/$attendanceId"
+        return try {
+            val ownerUid = requireWorkspaceUid(workspaceOwnerUid)
+            require(attendanceId.isNotBlank())
+            val docRef = db.collection("users").document(ownerUid)
+                .collection("partner_attendances").document(attendanceId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "settlementStatus" to status.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun settlePartnerMonthBatch(
+        workspaceOwnerUid: String,
+        attendances: List<PartnerServiceAttendance>,
+        competenceMonth: String,
+        providerFilter: String?,
+        recordInCashFlow: Boolean,
+        paymentMethod: PaymentMethod
+    ): Result<Int> {
+        var docPath = "users/$workspaceOwnerUid/partner_attendances"
+        return try {
+            val ownerUid = requireWorkspaceUid(workspaceOwnerUid)
+            val targets = attendances.filter { item ->
+                item.id.isNotBlank() &&
+                    item.competenceMonth.equals(competenceMonth, ignoreCase = true) &&
+                    item.settlementStatus == PartnerSettlementStatus.PENDENTE.name &&
+                    (providerFilter.isNullOrBlank() || item.providerName.equals(providerFilter, ignoreCase = true))
+            }.take(400)
+
+            if (targets.isEmpty()) return Result.success(0)
+
+            val userRoot = db.collection("users").document(ownerUid)
+            val colRef = userRoot.collection("partner_attendances")
+            val batch = db.batch()
+            targets.forEach { item ->
+                val ref = colRef.document(item.id)
+                docPath = ref.path
+                batch.update(
+                    ref,
+                    mapOf(
+                        "settlementStatus" to PartnerSettlementStatus.ACERTADO.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            val totalStudioFee = targets.sumOf { it.studioFeeCents }.coerceAtMost(100_000_000L)
+            if (recordInCashFlow && totalStudioFee > 0L) {
+                val txRef = userRoot.collection("transactions").document()
+                val labelTarget = providerFilter?.takeIf { it.isNotBlank() } ?: "Parceiros Terceiros"
+                batch.set(
+                    txRef,
+                    mapOf(
+                        "userId" to ownerUid,
+                        "title" to "Repasse $competenceMonth - $labelTarget".take(100),
+                        "category" to TransactionCategory.OUTRO.name,
+                        "type" to TransactionType.RECEITA.name,
+                        "amountCents" to totalStudioFee,
+                        "status" to TransactionStatus.PAGO.name,
+                        "paymentMethod" to paymentMethod.name,
+                        "studentName" to labelTarget.take(80),
+                        "dueDate" to "",
+                        "competenceMonth" to competenceMonth.trim().take(16),
+                        "notes" to "Fechamento de ${targets.size} atendimento(s) de terceiros".take(300),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            batch.commit().await()
+            Result.success(targets.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }

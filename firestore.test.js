@@ -50,6 +50,7 @@ test("Unauthenticated user: denied across all collections", async () => {
   await assertFails(unauthDb.collection(`users/${ALICE_UID}/comandas`).get());
   await assertFails(unauthDb.collection(`users/${ALICE_UID}/workouts`).get());
   await assertFails(unauthDb.collection(`users/${ALICE_UID}/assessments`).get());
+  await assertFails(unauthDb.collection(`users/${ALICE_UID}/partner_attendances`).get());
   await assertFails(
     unauthDb.doc(`users/${ALICE_UID}/students/stu_1`).set({
       userId: ALICE_UID,
@@ -659,4 +660,64 @@ test("Self-registration: new user creates ALUNO profile, cannot escalate, and ad
 
   // Promoted user can now list classes in Rafael's studio workspace
   await assertSucceeds(newUserDb.collection(`users/${RAFAEL_UID}/classes`).get());
+});
+
+test("Partner attendances: valid create, settlement update, RBAC isolation & bounds", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(10000);
+
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/partner_attendances/pa_1`).set({
+      userId: ALICE_UID,
+      providerName: "Ana Paula Silva",
+      serviceType: "MASSOTERAPIA",
+      clientName: "Mariana Costa",
+      serviceDate: "15/12/2026",
+      competenceMonth: "12/2026",
+      timeSlot: "14:00",
+      roomOrSpace: "Sala Massoterapia",
+      grossAmountCents: 15000,
+      studioSharePercent: 30,
+      studioFeeCents: 4500,
+      settlementStatus: "PENDENTE",
+      notes: "Liberação miofascial",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection(`users/${ALICE_UID}/partner_attendances`).get());
+
+  // Settle attendance
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/partner_attendances/pa_1`).update({
+      settlementStatus: "ACERTADO",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Reject invalid serviceType
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/partner_attendances/pa_bad`).set({
+      userId: ALICE_UID,
+      providerName: "Ana Paula Silva",
+      serviceType: "INVALID_TYPE",
+      clientName: "Mariana Costa",
+      serviceDate: "15/12/2026",
+      competenceMonth: "12/2026",
+      timeSlot: "14:00",
+      roomOrSpace: "Sala Massoterapia",
+      grossAmountCents: 15000,
+      studioSharePercent: 30,
+      studioFeeCents: 4500,
+      settlementStatus: "PENDENTE",
+      notes: "",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/partner_attendances`).get());
 });

@@ -14,6 +14,8 @@ import com.example.data.GitHubReleaseChecker
 import com.example.data.GitHubUpdateStatus
 import com.example.data.GymClass
 import com.example.data.Modality
+import com.example.data.PartnerServiceAttendance
+import com.example.data.PartnerSettlementStatus
 import com.example.data.PaymentMethod
 import com.example.data.PhysicalAssessment
 import com.example.data.ResolvedSession
@@ -181,6 +183,13 @@ class StudioViewModel(
 
     val assessmentsState: StateFlow<UiState<List<PhysicalAssessment>>> =
         repository.observeAssessments(workspaceOwnerUid).toUiStateFlow("avaliações")
+
+    val partnerAttendancesState: StateFlow<UiState<List<PartnerServiceAttendance>>> =
+        if (baseRole.canViewStudents) {
+            repository.observePartnerAttendances(workspaceOwnerUid).toUiStateFlow("atendimentos de terceiros")
+        } else {
+            MutableStateFlow<UiState<List<PartnerServiceAttendance>>>(UiState.Success(emptyList())).asStateFlow()
+        }
 
     val studioUsersState: StateFlow<UiState<List<StudioUser>>> =
         if (baseRole.canManageUsers) {
@@ -536,6 +545,69 @@ class StudioViewModel(
     fun deleteAssessment(assessmentId: String) {
         launchMutation("Avaliação removida.") {
             repository.deleteDocument(workspaceOwnerUid, "assessments", assessmentId)
+        }
+    }
+
+    // --- PARTNER / THIRD-PARTY SERVICES ---
+
+    fun savePartnerAttendance(attendance: PartnerServiceAttendance) {
+        val msg = if (attendance.id.isBlank()) {
+            "Atendimento de terceiro registrado!"
+        } else {
+            "Atendimento atualizado!"
+        }
+        launchMutation(msg) {
+            repository.savePartnerAttendance(
+                workspaceOwnerUid = workspaceOwnerUid,
+                attendance = attendance,
+                canEditFinance = baseRole.canAccessFinance
+            )
+        }
+    }
+
+    fun togglePartnerSettlement(attendance: PartnerServiceAttendance) {
+        val next = if (attendance.settlementStatus == PartnerSettlementStatus.ACERTADO.name) {
+            PartnerSettlementStatus.PENDENTE
+        } else {
+            PartnerSettlementStatus.ACERTADO
+        }
+        launchMutation("Status alterado para ${next.label}.") {
+            repository.updatePartnerSettlementStatus(workspaceOwnerUid, attendance.id, next)
+        }
+    }
+
+    fun settlePartnerMonthBatch(
+        competenceMonth: String,
+        providerFilter: String?,
+        recordInCashFlow: Boolean,
+        paymentMethod: PaymentMethod
+    ) {
+        val attendances = (partnerAttendancesState.value as? UiState.Success)?.data.orEmpty()
+        viewModelScope.launch {
+            val result = repository.settlePartnerMonthBatch(
+                workspaceOwnerUid = workspaceOwnerUid,
+                attendances = attendances,
+                competenceMonth = competenceMonth,
+                providerFilter = providerFilter,
+                recordInCashFlow = recordInCashFlow,
+                paymentMethod = paymentMethod
+            )
+            result.onSuccess { count ->
+                val msg = if (count > 0) {
+                    "$count atendimento(s) acertado(s) em $competenceMonth!"
+                } else {
+                    "Nenhum atendimento pendente encontrado para acerto."
+                }
+                _events.tryEmit(msg)
+            }.onFailure { err ->
+                _events.tryEmit("Erro: ${err.localizedMessage ?: "Não foi possível concluir o acerto."}")
+            }
+        }
+    }
+
+    fun deletePartnerAttendance(attendanceId: String) {
+        launchMutation("Registro de atendimento removido.") {
+            repository.deleteDocument(workspaceOwnerUid, "partner_attendances", attendanceId)
         }
     }
 

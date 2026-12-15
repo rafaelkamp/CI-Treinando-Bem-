@@ -328,6 +328,57 @@ data class PhysicalAssessment(
         }
 }
 
+enum class PartnerServiceType(
+    val label: String,
+    val shortLabel: String,
+    val defaultSpace: String,
+    val defaultSharePercent: Long
+) {
+    MASSOTERAPIA("Massoterapia", "Massoterapia", "Sala Massoterapia", 30L),
+    TREINO_FUNCIONAL("Treino Funcional", "Funcional", "Arena Funcional", 30L),
+    MUSCULACAO("Musculação", "Musculação", "Salão Musculação", 25L),
+    OUTROS("Outros Serviços", "Outros", "Espaço Integrado", 30L);
+
+    companion object {
+        fun fromRaw(raw: String): PartnerServiceType =
+            entries.firstOrNull { it.name == raw } ?: MASSOTERAPIA
+    }
+}
+
+enum class PartnerSettlementStatus(val label: String) {
+    PENDENTE("Pendente"),
+    ACERTADO("Acertado");
+
+    companion object {
+        fun fromRaw(raw: String): PartnerSettlementStatus =
+            entries.firstOrNull { it.name == raw } ?: PENDENTE
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class PartnerServiceAttendance(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val providerName: String = "",
+    val serviceType: String = PartnerServiceType.MASSOTERAPIA.name,
+    val clientName: String = "",
+    val serviceDate: String = "",
+    val competenceMonth: String = "",
+    val timeSlot: String = "",
+    val roomOrSpace: String = "",
+    val grossAmountCents: Long = 0L,
+    val studioSharePercent: Long = 30L,
+    val studioFeeCents: Long = 0L,
+    val settlementStatus: String = PartnerSettlementStatus.PENDENTE.name,
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val providerNetCents: Long
+        get() = (grossAmountCents - studioFeeCents).coerceAtLeast(0L)
+}
+
 fun formatCentsBrl(cents: Long): String {
     val format = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
     return format.format(cents / 100.0)

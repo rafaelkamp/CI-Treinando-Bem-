@@ -158,6 +158,22 @@ service cloud.firestore {
              data.notes is string && data.notes.size() <= 400;
     }
 
+    function isValidPartnerAttendance(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 80 &&
+             data.serviceType in ['MASSOTERAPIA', 'TREINO_FUNCIONAL', 'MUSCULACAO', 'OUTROS'] &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 80 &&
+             data.serviceDate is string && data.serviceDate.size() >= 4 && data.serviceDate.size() <= 20 &&
+             data.competenceMonth is string && data.competenceMonth.size() >= 4 && data.competenceMonth.size() <= 16 &&
+             data.timeSlot is string && data.timeSlot.size() <= 20 &&
+             data.roomOrSpace is string && data.roomOrSpace.size() <= 40 &&
+             data.grossAmountCents is int && data.grossAmountCents >= 0 && data.grossAmountCents <= 100000000 &&
+             data.studioSharePercent is int && data.studioSharePercent >= 0 && data.studioSharePercent <= 100 &&
+             data.studioFeeCents is int && data.studioFeeCents >= 0 && data.studioFeeCents <= 100000000 &&
+             data.settlementStatus in ['PENDENTE', 'ACERTADO'] &&
+             data.notes is string && data.notes.size() <= 300;
+    }
+
     // Diretório de perfis e permissões por e-mail
     match /studio_users/{emailKey} {
       allow get: if (isEmailVerified() && emailKey == userEmailLower()) || isAdminTotal();
@@ -356,6 +372,42 @@ service cloud.firestore {
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['weightKg', 'heightCm', 'bodyFatPercent', 'waistCm', 'notes', 'updatedAt']);
       allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(assessmentId);
+    }
+
+    match /users/{userId}/partner_attendances/{attendanceId} {
+      allow get: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) && isValidId(attendanceId);
+      allow list: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']);
+      allow create: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
+                       isValidId(attendanceId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'providerName', 'serviceType', 'clientName', 'serviceDate', 'competenceMonth', 'timeSlot', 'roomOrSpace', 'grossAmountCents', 'studioSharePercent', 'studioFeeCents', 'settlementStatus', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'providerName', 'serviceType', 'clientName', 'serviceDate', 'competenceMonth', 'timeSlot', 'roomOrSpace', 'grossAmountCents', 'studioSharePercent', 'studioFeeCents', 'settlementStatus', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPartnerAttendance(incoming()) &&
+                       (
+                         canAccessWorkspace(userId, ['ADMIN_TOTAL']) ||
+                         (incoming().grossAmountCents == 0 && incoming().studioFeeCents == 0 && incoming().settlementStatus == 'PENDENTE')
+                       );
+      allow update: if isValidId(attendanceId) &&
+                       isValidPartnerAttendance(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (
+                           canAccessWorkspace(userId, ['ADMIN_TOTAL']) &&
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['settlementStatus', 'updatedAt']) ||
+                             incoming().diff(existing()).affectedKeys().hasOnly(['providerName', 'serviceType', 'clientName', 'serviceDate', 'competenceMonth', 'timeSlot', 'roomOrSpace', 'grossAmountCents', 'studioSharePercent', 'studioFeeCents', 'settlementStatus', 'notes', 'updatedAt'])
+                           )
+                         ) ||
+                         (
+                           canAccessWorkspace(userId, ['ADMIN_SEM_FINANCEIRO', 'PROFESSOR']) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['providerName', 'serviceType', 'clientName', 'serviceDate', 'competenceMonth', 'timeSlot', 'roomOrSpace', 'notes', 'updatedAt'])
+                         )
+                       );
+      allow delete: if canAccessWorkspace(userId, ['ADMIN_TOTAL', 'ADMIN_SEM_FINANCEIRO']) && isValidId(attendanceId);
     }
   }
 }

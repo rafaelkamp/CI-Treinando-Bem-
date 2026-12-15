@@ -197,6 +197,40 @@
         "email", "displayName", "role", "active", "studioOwnerUid",
         "linkedStudentName", "createdByEmail", "createdAt", "updatedAt"
       ]
+    },
+    "PartnerServiceAttendance": {
+      "title": "PartnerServiceAttendance",
+      "description": "Registro de atendimentos de terceiros no espaço Treinando Bem (Massoterapia, Treino Funcional, Musculação e Outros)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "providerName": { "type": "string", "description": "Nome do profissional ou parceiro terceiro" },
+        "serviceType": {
+          "type": "string",
+          "enum": ["MASSOTERAPIA", "TREINO_FUNCIONAL", "MUSCULACAO", "OUTROS"]
+        },
+        "clientName": { "type": "string", "description": "Nome do cliente ou aluno atendido" },
+        "serviceDate": { "type": "string", "description": "Data do atendimento (dd/mm/aaaa)" },
+        "competenceMonth": { "type": "string", "description": "Mês de competência para fechamento (mm/aaaa)" },
+        "timeSlot": { "type": "string", "description": "Horário do atendimento" },
+        "roomOrSpace": { "type": "string", "description": "Espaço ou sala utilizada" },
+        "grossAmountCents": { "type": "integer", "description": "Valor bruto do atendimento em centavos" },
+        "studioSharePercent": { "type": "integer", "description": "Percentual de repasse ao espaço (0 a 100)" },
+        "studioFeeCents": { "type": "integer", "description": "Valor de repasse ao espaço Treinando Bem em centavos" },
+        "settlementStatus": {
+          "type": "string",
+          "enum": ["PENDENTE", "ACERTADO"]
+        },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "providerName", "serviceType", "clientName", "serviceDate",
+        "competenceMonth", "timeSlot", "roomOrSpace", "grossAmountCents",
+        "studioSharePercent", "studioFeeCents", "settlementStatus", "notes",
+        "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -227,6 +261,10 @@
     "/users/{userId}/assessments/{assessmentId}": {
       "schema": { "$ref": "#/entities/PhysicalAssessment" },
       "description": "Avaliações físicas dos alunos"
+    },
+    "/users/{userId}/partner_attendances/{attendanceId}": {
+      "schema": { "$ref": "#/entities/PartnerServiceAttendance" },
+      "description": "Atendimentos de serviços terceiros no espaço Treinando Bem"
     }
   }
 }
