@@ -152,13 +152,17 @@ fun AppUpdateBanner(
                             text = "Baixando nova atualização automaticamente ($pct%)...",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = CobaltAccent
+                            color = CobaltAccent,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         TextButton(
                             onClick = onCheckOrOpenSheet,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                         ) {
-                            Text("Detalhes")
+                            Text("Detalhes", maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -200,16 +204,17 @@ fun AppUpdateBanner(
                             text = "Nova atualização detectada automaticamente!",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(
                             onClick = { onStartPlayUpdate(playStatus) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Text("Atualizar")
+                            Text("Atualizar", maxLines = 1)
                         }
                         if (!playStatus.isHighPriority) {
                             IconButton(
@@ -259,10 +264,11 @@ fun AppUpdateBanner(
                             text = "Nova build ${githubStatus.versionBadge} disponível no GitHub!",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             onClick = { openExternalUrl(context, targetUrl) },
@@ -272,7 +278,8 @@ fun AppUpdateBanner(
                         ) {
                             Text(
                                 text = if (release.apkDownloadUrl != null) "Baixar APK" else "Abrir",
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
                             )
                         }
                         IconButton(
@@ -334,7 +341,10 @@ fun AppUpdateSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -349,19 +359,24 @@ fun AppUpdateSheet(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Atualização Automática",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Versão instalada: $installedVersionName (build $installedVersionCode)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                Spacer(Modifier.width(8.dp))
                 StatusPill(
                     label = when {
                         hasAnyUpdate -> "Nova build"

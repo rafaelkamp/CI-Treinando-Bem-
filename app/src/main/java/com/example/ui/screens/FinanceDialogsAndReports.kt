@@ -6,6 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.Comanda
 import com.example.data.ComandaStatus
@@ -77,7 +82,7 @@ fun currentCompetenceMonth(): String =
 fun currentBrDate(): String =
     SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date())
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionFormDialog(
     initial: FinancialTransaction? = null,
@@ -156,7 +161,10 @@ fun TransactionFormDialog(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     TransactionStatus.entries.forEach { st ->
                         FilterChip(
                             selected = status == st,
@@ -443,14 +451,14 @@ fun CashFlowReportExportDialog(
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         icon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("cashflow_export_pdf")
-                    ) { Text("PDF") }
+                    ) { Text("PDF", maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
                     SegmentedButton(
                         selected = formatIndex == 1,
                         onClick = { formatIndex = 1 },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         icon = { Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("cashflow_export_csv")
-                    ) { Text("CSV / Excel") }
+                    ) { Text("CSV", maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
                 }
 
                 Text("Escopo dos lançamentos", style = MaterialTheme.typography.labelLarge)
@@ -493,19 +501,21 @@ fun CashFlowReportExportDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         enabled = !isWorking && targetList.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = {
                             createDocLauncher.launch(FinanceReportExporter.defaultFileName(selectedFormat))
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.9f)
                             .testTag("save_cashflow_device_button")
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Salvar")
+                        Text("Salvar", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     Button(
                         enabled = !isWorking && targetList.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = {
                             isWorking = true
                             scope.launch {
@@ -528,12 +538,17 @@ fun CashFlowReportExportDialog(
                             }
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.1f)
                             .testTag("share_cashflow_button")
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Compartilhar")
+                        Text(
+                            text = "Compartilhar",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

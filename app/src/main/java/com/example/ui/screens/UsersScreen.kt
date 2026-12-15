@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -435,6 +437,7 @@ private fun RoleCapabilityCard(role: UserRole) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudioUserCard(
     user: StudioUser,
@@ -499,9 +502,9 @@ private fun StudioUserCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     StatusPill(
@@ -531,6 +534,7 @@ private fun StudioUserCard(
                     }
                 }
                 if (!isMaster) {
+                    Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = user.active,
                         onCheckedChange = onToggleActive
@@ -540,11 +544,13 @@ private fun StudioUserCard(
 
             if (!isMaster) {
                 Spacer(Modifier.height(10.dp))
-                Box {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = { promoteMenuOpen = true },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("promote_user_${user.email}")
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("promote_user_${user.email}")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Upgrade,
@@ -554,10 +560,12 @@ private fun StudioUserCard(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (isNewRegistration) {
-                                "Promover / Definir Tipo de Usuário"
+                                "Promover / Definir Tipo"
                             } else {
                                 "Promover / Alterar Perfil"
-                            }
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     DropdownMenu(

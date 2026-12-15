@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.FinancialTransaction
@@ -171,28 +174,36 @@ fun StudentsScreen(
                 TreinandoBemScreenHeader(title = "Gestão de Alunos")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Barra de ações: Resumo rápido + Exportar Relatório
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                // Barra de ações: Resumo rápido + Ordenação e Relatório sem esmagar texto no retrato
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "${allStudents.size} matriculado(s) • ${allStudents.count { it.status == StudentStatus.ATIVO.name }} ativo(s)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = if (canEditStudents) Modifier.weight(1f) else Modifier) {
                             FilledTonalButton(
                                 onClick = { sortMenuExpanded = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("sort_students_button")
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sort_students_button")
                             ) {
                                 Icon(Icons.Filled.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(sortOption.label, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    text = sortOption.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             DropdownMenu(
                                 expanded = sortMenuExpanded,
@@ -216,12 +227,19 @@ fun StudentsScreen(
                             FilledTonalButton(
                                 onClick = { showExportDialog = true },
                                 enabled = allStudents.isNotEmpty(),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("export_students_report_button")
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(0.85f)
+                                    .testTag("export_students_report_button")
                             ) {
                                 Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Relatório", style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    text = "Relatório",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -422,12 +440,14 @@ private fun StudentEnrollmentStatusStrip(
                         text = count.toString(),
                         style = MaterialTheme.typography.titleMedium,
                         color = accent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = status.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -437,6 +457,7 @@ private fun StudentEnrollmentStatusStrip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudentCard(
     student: Student,
@@ -550,9 +571,9 @@ private fun StudentCard(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     StudentStatusBadge(student.status)
                     ModalityBadge(student.modality)

@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,6 +77,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DayOfWeekBr
 import com.example.data.FinancialTransaction
@@ -129,7 +134,7 @@ private fun emailStudent(context: Context, email: String, studentName: String, o
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StudentDetailSheet(
     student: Student,
@@ -176,9 +181,9 @@ fun StudentDetailSheet(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         StatusPill(
                             label = enrollmentCode,
@@ -337,11 +342,12 @@ fun StudentDetailSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onCheckIn,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.HowToReg, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Check-in")
+                    Text("Check-in", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (canEditStudents) {
                     OutlinedButton(
@@ -369,13 +375,14 @@ fun StudentDetailSheet(
                                 }
                             }
                         },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("export_single_student_pdf")
                     ) {
                         Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Ficha PDF")
+                        Text("Ficha PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -699,29 +706,29 @@ fun StudentFormDialog(
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = planName,
+                    onValueChange = { planName = it.take(60) },
+                    label = { Text("Plano") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = planName,
-                        onValueChange = { planName = it.take(60) },
-                        label = { Text("Plano") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.2f)
-                    )
                     OutlinedTextField(
                         value = feeText,
                         onValueChange = { feeText = it },
                         label = { Text("Valor (R$)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(0.9f)
+                        modifier = Modifier.weight(1.2f)
                     )
                     OutlinedTextField(
                         value = dueDayText,
                         onValueChange = { dueDayText = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("Venc.") },
+                        label = { Text("Dia venc.") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(68.dp)
+                        modifier = Modifier.weight(0.8f)
                     )
                 }
                 OutlinedTextField(
@@ -850,7 +857,7 @@ fun StudentReportExportDialog(
                         icon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("export_format_pdf")
                     ) {
-                        Text("PDF")
+                        Text("PDF", maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                     }
                     SegmentedButton(
                         selected = selectedFormatIndex == 1,
@@ -859,7 +866,7 @@ fun StudentReportExportDialog(
                         icon = { Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("export_format_csv")
                     ) {
-                        Text("CSV / Excel")
+                        Text("CSV", maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -870,14 +877,26 @@ fun StudentReportExportDialog(
                         onClick = { scopeIndex = 0 },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
-                        Text("Filtro (${filteredStudents.size})")
+                        Text(
+                            text = "Filtro (${filteredStudents.size})",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                     SegmentedButton(
                         selected = scopeIndex == 1,
                         onClick = { scopeIndex = 1 },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
-                        Text("Todos (${allStudents.size})")
+                        Text(
+                            text = "Todos (${allStudents.size})",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
 
@@ -899,21 +918,23 @@ fun StudentReportExportDialog(
                 ) {
                     OutlinedButton(
                         enabled = !isWorking && targetStudents.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = {
                             saveDocumentLauncher.launch(
                                 StudentReportExporter.defaultFileName("alunos_treinando_bem", selectedFormat)
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.9f)
                             .testTag("save_report_device_button")
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Salvar")
+                        Text("Salvar", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     Button(
                         enabled = !isWorking && targetStudents.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         onClick = {
                             isWorking = true
                             scope.launch {
@@ -936,12 +957,17 @@ fun StudentReportExportDialog(
                             }
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.1f)
                             .testTag("share_report_button")
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Compartilhar")
+                        Text(
+                            text = "Compartilhar",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -176,23 +178,33 @@ fun FinanceScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val summary = remember(allTxs) { summarizeCashFlow(allTxs) }
-                    Text(
-                        text = "Saldo: ${formatCentsBrl(summary.realizedNetCents)} • Projetado: ${formatCentsBrl(summary.projectedNetCents)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Saldo: ${formatCentsBrl(summary.realizedNetCents)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Projetado: ${formatCentsBrl(summary.projectedNetCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
                     FilledTonalButton(
                         onClick = { showExportDialog = true },
                         enabled = allTxs.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("export_cashflow_button")
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Fluxo PDF/CSV", style = MaterialTheme.typography.labelMedium)
+                        Text("Fluxo PDF/CSV", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
 
@@ -455,24 +467,58 @@ private fun CashFlowOverviewContent(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column {
-                            Text("Entradas Realizadas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatCentsBrl(summary.realizedIncomeCents), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
-                        }
-                        Column {
-                            Text("Saídas Realizadas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatCentsBrl(summary.realizedExpenseCents), style = MaterialTheme.typography.titleMedium, color = CoralAlert, fontWeight = FontWeight.Bold)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Saldo Atual", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                formatCentsBrl(summary.realizedNetCents),
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "Entradas",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatCentsBrl(summary.realizedIncomeCents),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = EmeraldPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Saídas",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatCentsBrl(summary.realizedExpenseCents),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = CoralAlert,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Saldo Atual",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatCentsBrl(summary.realizedNetCents),
+                                style = MaterialTheme.typography.titleSmall,
                                 color = if (summary.realizedNetCents >= 0) CobaltAccent else CoralAlert,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -483,20 +529,58 @@ private fun CashFlowOverviewContent(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            Column {
-                                Text("A Receber", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatCentsBrl(summary.pendingReceivableCents), style = MaterialTheme.typography.labelLarge, color = AmberKinetic)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "A Receber",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = formatCentsBrl(summary.pendingReceivableCents),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberKinetic,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Column {
-                                Text("A Pagar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatCentsBrl(summary.pendingPayableCents), style = MaterialTheme.typography.labelLarge, color = CoralAlert)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "A Pagar",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = formatCentsBrl(summary.pendingPayableCents),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoralAlert,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Saldo Projetado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatCentsBrl(summary.projectedNetCents), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Projetado",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = formatCentsBrl(summary.projectedNetCents),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -527,13 +611,22 @@ private fun CashFlowOverviewContent(
                             if (methodIn > 0L || methodOut > 0L) {
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(method.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = method.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = "+${formatCentsBrl(methodIn)} / -${formatCentsBrl(methodOut)}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -616,32 +709,44 @@ private fun TuitionsManagementContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = CobaltAccent, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Controle de Mensalidades", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Controle de Mensalidades",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                        Spacer(Modifier.width(10.dp))
                         OutlinedTextField(
                             value = competenceMonth,
                             onValueChange = { onCompetenceMonthChange(it.take(10)) },
                             label = { Text("Mês") },
                             singleLine = true,
-                            modifier = Modifier.width(116.dp)
+                            modifier = Modifier.width(112.dp)
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            Text("Previsto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatCentsBrl(expectedCents), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Previsto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(formatCentsBrl(expectedCents), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Column {
-                            Text("Recebido", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatCentsBrl(receivedCents), style = MaterialTheme.typography.titleSmall, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Recebido", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(formatCentsBrl(receivedCents), style = MaterialTheme.typography.titleSmall, color = EmeraldPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Em Aberto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatCentsBrl(openCents), style = MaterialTheme.typography.titleSmall, color = AmberKinetic, fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                            Text("Em Aberto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(formatCentsBrl(openCents), style = MaterialTheme.typography.titleSmall, color = AmberKinetic, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -725,15 +830,17 @@ private fun TuitionsManagementContent(
                             }
                         }
                         if (paidTx == null) {
+                            Spacer(Modifier.width(8.dp))
                             Button(
                                 onClick = { onReceiveTuition(student, pendingTx) },
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier.testTag("receive_tuition_${student.id}")
                             ) {
-                                Text("Receber", style = MaterialTheme.typography.labelMedium)
+                                Text("Receber", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
                         } else {
+                            Spacer(Modifier.width(8.dp))
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
                                 contentDescription = "Mensalidade paga",
@@ -788,35 +895,42 @@ private fun AccountsLedgerContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp)
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isReceivable) "Em Aberto (A Receber)" else "Em Aberto (A Pagar)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = formatCentsBrl(totalOpen),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (isReceivable) AmberKinetic else CoralAlert,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isReceivable) "Recebidos" else "Pagos",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                         Text(
                             text = formatCentsBrl(totalPaid),
                             style = MaterialTheme.typography.titleMedium,
                             color = EmeraldPrimary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -834,7 +948,10 @@ private fun AccountsLedgerContent(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
                 FilterChip(
                     selected = statusFilter == null,
                     onClick = { onStatusFilterChange(null) },
@@ -952,11 +1069,13 @@ private fun TransactionCard(
                         }
                     }
                 }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = (if (isIncome) "+ " else "- ") + formatCentsBrl(tx.amountCents),
                     style = MaterialTheme.typography.titleSmall,
                     color = accent,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
 
@@ -966,12 +1085,15 @@ private fun TransactionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                StatusPill(
-                    label = if (isPaid) (if (isIncome) "Recebido" else "Pago") else "Em aberto",
-                    containerColor = if (isPaid) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
-                    contentColor = if (isPaid) EmeraldPrimary else AmberKinetic
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    StatusPill(
+                        label = if (isPaid) (if (isIncome) "Recebido" else "Pago") else "Em aberto",
+                        containerColor = if (isPaid) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
+                        contentColor = if (isPaid) EmeraldPrimary else AmberKinetic
+                    )
+                }
 
+                Spacer(Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!isPaid) {
                         Button(
@@ -979,7 +1101,7 @@ private fun TransactionCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = if (isIncome) EmeraldPrimary else CobaltAccent)
                         ) {
-                            Text(if (isIncome) "Dar Baixa" else "Pagar", style = MaterialTheme.typography.labelSmall)
+                            Text(if (isIncome) "Dar Baixa" else "Pagar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     } else {
                         IconButton(onClick = onSettleOrReopen, modifier = Modifier.size(40.dp)) {
@@ -1006,6 +1128,7 @@ private fun TransactionCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComandaCard(
     comanda: Comanda,
@@ -1031,7 +1154,9 @@ private fun ComandaCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = comanda.studentName,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${comanda.itemsCount} item(ns)",
@@ -1039,6 +1164,7 @@ private fun ComandaCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(
                         label = if (isOpen) "Aberta" else "Fechada",
@@ -1061,31 +1187,36 @@ private fun ComandaCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "Total: ${formatCentsBrl(comanda.totalCents)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
                 if (isOpen) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onAddItem) {
+                        OutlinedButton(
+                            onClick = onAddItem,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Item")
+                            Text("Item", maxLines = 1)
                         }
                         Button(
                             onClick = onClose,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                         ) {
                             Icon(Icons.Filled.PointOfSale, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Fechar")
+                            Text("Fechar", maxLines = 1)
                         }
                     }
                 }

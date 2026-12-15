@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ClassStatus
@@ -149,7 +152,13 @@ fun ScheduleScreen(
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                             modifier = Modifier.testTag("schedule_mode_student")
                         ) {
-                            Text("Reservar Vaga (Aluno)")
+                            Text(
+                                text = "Reservar Vaga",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
                         }
                         SegmentedButton(
                             selected = selectedMode == 1,
@@ -157,7 +166,13 @@ fun ScheduleScreen(
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                             modifier = Modifier.testTag("schedule_mode_instructor")
                         ) {
-                            Text("Capacidade (Instrutor)")
+                            Text(
+                                text = "Modo Instrutor",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -277,6 +292,7 @@ fun ScheduleScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GymClassCard(
     gymClass: GymClass,
@@ -313,13 +329,13 @@ private fun GymClassCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
@@ -341,13 +357,17 @@ private fun GymClassCard(
                                 text = "${DayOfWeekBr.fromRaw(gymClass.dayOfWeek).label} • ${gymClass.timeSlot}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
-                    ModalityBadge(gymClass.modality)
+                    Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                        ModalityBadge(gymClass.modality)
+                    }
                 }
                 if (canManageSchedule) {
+                    Spacer(Modifier.width(4.dp))
                     Row {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.Edit, contentDescription = "Editar aula")
@@ -373,15 +393,18 @@ private fun GymClassCard(
                     text = gymClass.title,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 ClassStatusBadge(status)
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -447,8 +470,12 @@ private fun GymClassCard(
                         "$spotsLeft vaga(s) livre(s) • $enrolled/${gymClass.maxCapacity} reservadas"
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = progressColor
+                    color = progressColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "${(ratio * 100).toInt()}%",
                     style = MaterialTheme.typography.labelMedium,
@@ -486,15 +513,17 @@ private fun GymClassCard(
                 ) {
                     OutlinedButton(
                         onClick = onManageRosterClick,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(0.75f)
                     ) {
                         Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Turma")
+                        Text("Turma", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Button(
                         onClick = onReserveClick,
                         enabled = !isCancelled,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isFull) AmberKinetic else MaterialTheme.colorScheme.primary
                         ),
@@ -509,49 +538,52 @@ private fun GymClassCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            when {
+                            text = when {
                                 isCancelled -> "Cancelada"
                                 isFull -> "Lista de Espera"
                                 else -> "Reservar Vaga"
-                            }
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedButton(
                         onClick = { onAdjustCapacity(-1L) },
                         enabled = gymClass.maxCapacity > maxOf(1L, enrolled),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.testTag("decrease_cap_${gymClass.id}")
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = "Reduzir capacidade", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Vaga")
+                        Spacer(Modifier.width(3.dp))
+                        Text("Vaga", maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = { onAdjustCapacity(1L) },
                         enabled = gymClass.maxCapacity < 200L,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.testTag("increase_cap_${gymClass.id}")
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Aumentar capacidade", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Vaga")
+                        Spacer(Modifier.width(3.dp))
+                        Text("Vaga", maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onManageRosterClick,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("manage_roster_${gymClass.id}")
                     ) {
                         Icon(Icons.Filled.EventSeat, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Gerenciar")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Gerenciar", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -721,7 +753,7 @@ private fun ClassRosterAndCapacitySheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Gestão de Capacidade (Instrutor)", style = MaterialTheme.typography.labelLarge)
                                 Text(
                                     text = "$enrolled ocupadas de ${gymClass.maxCapacity} vagas",
@@ -729,6 +761,7 @@ private fun ClassRosterAndCapacitySheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.width(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
@@ -787,12 +820,14 @@ private fun ClassRosterAndCapacitySheet(
             ) {
                 Text(
                     text = "Vagas Reservadas (${gymClass.reservedStudentNames.size})",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onReserveAnother) {
                     Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Reservar")
+                    Text("Reservar", maxLines = 1)
                 }
             }
 

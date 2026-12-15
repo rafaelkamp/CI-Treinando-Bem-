@@ -83,6 +83,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -229,12 +230,14 @@ fun AppContent() {
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = "Carregando perfil de acesso...",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = email.ifBlank { displayName },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -250,7 +253,8 @@ fun AppContent() {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = "Falha ao validar perfil",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -260,14 +264,21 @@ fun AppContent() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         OutlinedButton(
-                            onClick = { signOut(credentialManager = credentialManager, scope = scope) }
+                            onClick = { signOut(credentialManager = credentialManager, scope = scope) },
+                            modifier = Modifier.weight(0.75f)
                         ) {
-                            Text("Sair")
+                            Text("Sair", maxLines = 1)
                         }
-                        Button(onClick = { retryTick += 1 }) {
-                            Text("Tentar novamente")
+                        Button(
+                            onClick = { retryTick += 1 },
+                            modifier = Modifier.weight(1.25f)
+                        ) {
+                            Text("Tentar novamente", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -536,7 +547,14 @@ fun StudioAppShell(session: ResolvedSession) {
                                         contentDescription = label
                                     )
                                 },
-                                label = { Text(label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(item.testTag)
                             )
                         }
@@ -575,7 +593,14 @@ fun StudioAppShell(session: ResolvedSession) {
                                         )
                                     }
                                 },
-                                label = { Text(label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(item.testTag)
                             )
                         }
@@ -612,15 +637,18 @@ fun StudioAppShell(session: ResolvedSession) {
                                         text = "Simulando perfil: ${effectiveRole.label}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 TextButton(
                                     onClick = { viewModel.setPreviewRole(null) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.testTag("exit_role_preview_button")
                                 ) {
-                                    Text("Voltar")
+                                    Text("Voltar", maxLines = 1)
                                 }
                             }
                         }
@@ -940,7 +968,8 @@ private fun RestrictedAccessScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Acesso Restrito",
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(

@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.PhysicalAssessment
 import com.example.data.WorkoutLevel
@@ -136,7 +140,13 @@ fun WorkoutsScreen(
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         modifier = Modifier.testTag("tab_treinos")
                     ) {
-                        Text("Treinos / WOD")
+                        Text(
+                            text = "Treinos / WOD",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                     SegmentedButton(
                         selected = selectedSegment == 1,
@@ -144,7 +154,13 @@ fun WorkoutsScreen(
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         modifier = Modifier.testTag("tab_avaliacoes")
                     ) {
-                        Text("Avaliações Físicas")
+                        Text(
+                            text = "Avaliações",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
@@ -277,6 +293,7 @@ fun WorkoutsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WorkoutCard(
     workout: WorkoutPlan,
@@ -300,7 +317,9 @@ private fun WorkoutCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = workout.title,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (workout.studentName.isNotBlank()) {
                         Text(
@@ -311,6 +330,7 @@ private fun WorkoutCard(
                     }
                 }
                 if (canEditWorkouts) {
+                    Spacer(Modifier.width(4.dp))
                     Row {
                         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.Edit, contentDescription = "Editar treino")
@@ -327,9 +347,9 @@ private fun WorkoutCard(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 StatusPill(
                     label = WorkoutModality.fromRaw(workout.modality).label,
@@ -341,7 +361,10 @@ private fun WorkoutCard(
                     containerColor = EmeraldPrimary.copy(alpha = 0.14f),
                     contentColor = EmeraldPrimary
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
                     Icon(
                         Icons.Filled.Timer,
                         contentDescription = null,
@@ -352,7 +375,8 @@ private fun WorkoutCard(
                     Text(
                         text = "${workout.durationMinutes} min",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
@@ -433,13 +457,13 @@ private fun AssessmentCard(
 
             Spacer(modifier = Modifier.height(12.dp))
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                MetricMiniBlock("Peso", "${"%.1f".format(assessment.weightKg)} kg")
-                MetricMiniBlock("Altura", "${"%.0f".format(assessment.heightCm)} cm")
-                MetricMiniBlock("% Gordura", "${"%.1f".format(assessment.bodyFatPercent)}%")
-                MetricMiniBlock("Cintura", "${"%.0f".format(assessment.waistCm)} cm")
+                MetricMiniBlock("Peso", "${"%.1f".format(assessment.weightKg)} kg", Modifier.weight(1f))
+                MetricMiniBlock("Altura", "${"%.0f".format(assessment.heightCm)} cm", Modifier.weight(1f))
+                MetricMiniBlock("% Gordura", "${"%.1f".format(assessment.bodyFatPercent)}%", Modifier.weight(1f))
+                MetricMiniBlock("Cintura", "${"%.0f".format(assessment.waistCm)} cm", Modifier.weight(1f))
             }
 
             if (assessment.notes.isNotBlank()) {
@@ -455,17 +479,25 @@ private fun AssessmentCard(
 }
 
 @Composable
-private fun MetricMiniBlock(label: String, value: String) {
-    Column {
+private fun MetricMiniBlock(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

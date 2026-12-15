@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -143,42 +146,46 @@ fun DashboardScreen(
                         .clickable(onClick = onOpenUsers)
                         .testTag("pending_registrations_banner")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(14.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(AmberKinetic.copy(alpha = 0.22f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ManageAccounts,
-                                contentDescription = null,
-                                tint = AmberKinetic
-                            )
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(AmberKinetic.copy(alpha = 0.22f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ManageAccounts,
+                                    contentDescription = null,
+                                    tint = AmberKinetic
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$pendingRegistrationsCount novo(s) cadastro(s) aguardando revisão",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Toque para promover para Professor, Administrativo ou vincular como Aluno.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "$pendingRegistrationsCount novo(s) cadastro(s) aguardando revisão",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Toque para promover para Professor, Administrativo ou vincular como Aluno.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = onOpenUsers,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Promover")
+                            Button(
+                                onClick = onOpenUsers,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("Revisar e Promover", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -361,11 +368,15 @@ fun DashboardScreen(
                     Text(
                         text = "Alertas de Retenção & Frequência",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     if (metrics.retentionAlerts.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { onNavigateToRoute(ROUTE_STUDENTS) }) {
-                            Text("Ver todos")
+                            Text("Ver todos", maxLines = 1)
                         }
                     }
                 }
@@ -436,6 +447,7 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudioHeroHeader(
     managerName: String,
@@ -493,15 +505,16 @@ private fun StudioHeroHeader(
                         onWhiteBadge = true
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "CENTRO INTEGRADO",
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldBright,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                         Surface(
                             color = EmeraldBright.copy(alpha = 0.2f),
@@ -512,11 +525,12 @@ private fun StudioHeroHeader(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldBright,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Olá, $managerName",
                         style = MaterialTheme.typography.bodyMedium,
@@ -599,18 +613,23 @@ private fun StudioHeroHeader(
                 ) {
                     when {
                         effectiveRole.canAccessFinance -> {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Saldo Líquido (Margem $profitMarginPercent%)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1)
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = formatCentsBrl(netBalanceCents),
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = EmeraldBright
+                                    color = EmeraldBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
                             Surface(
                                 color = EmeraldBright.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(50)
@@ -619,24 +638,30 @@ private fun StudioHeroHeader(
                                     text = "$activeStudents ativos",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldBright,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
 
                         effectiveRole == UserRole.ALUNO -> {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Portal do Aluno • Treinando Bem",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1)
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "$classesCount aula(s) • $workoutsCount treino(s)",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = EmeraldBright
+                                    color = EmeraldBright,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
                             Surface(
                                 color = EmeraldBright.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(50)
@@ -645,24 +670,30 @@ private fun StudioHeroHeader(
                                     text = "Acesso Aluno",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldBright,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
 
                         else -> {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Operação • Frequência & Grade",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1)
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "$occupancyPercent% ocupação • $totalCheckIns check-ins",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = EmeraldBright
+                                    color = EmeraldBright,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
                             Surface(
                                 color = EmeraldBright.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(50)
@@ -671,6 +702,7 @@ private fun StudioHeroHeader(
                                     text = "$activeStudents ativos",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldBright,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
@@ -700,7 +732,10 @@ private fun TopFrequencyCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.EmojiEvents,
                         contentDescription = null,
@@ -710,9 +745,12 @@ private fun TopFrequencyCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Ranking de Frequência",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Check-ins",
                     style = MaterialTheme.typography.labelSmall,
@@ -743,6 +781,7 @@ private fun TopFrequencyCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
                     StatusPill(
                         label = "${student.checkInsCount}x",
                         containerColor = EmeraldPrimary.copy(alpha = 0.14f),
@@ -754,6 +793,7 @@ private fun TopFrequencyCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrainingEvolutionCard(
     metrics: DashboardMetrics,
@@ -773,7 +813,10 @@ private fun TrainingEvolutionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.MonitorWeight,
                         contentDescription = null,
@@ -783,11 +826,14 @@ private fun TrainingEvolutionCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Evolução de Treinos & Avaliações",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onOpenWorkouts) {
-                    Text("Abrir")
+                    Text("Abrir", maxLines = 1)
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -837,8 +883,9 @@ private fun TrainingEvolutionCard(
 
             if (metrics.workoutModalityCounts.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     metrics.workoutModalityCounts.take(3).forEach { (mod, count) ->
@@ -961,10 +1008,14 @@ private fun StudentUpcomingClassesCard(
             ) {
                 Text(
                     text = "Próximas Aulas & Vagas",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onOpenSchedule) {
-                    Text("Reservar")
+                    Text("Reservar", maxLines = 1)
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -994,6 +1045,7 @@ private fun StudentUpcomingClassesCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
                     StatusPill(
                         label = if (freeSpots > 0L) "$freeSpots vagas" else "Espera",
                         containerColor = if (freeSpots > 0L) EmeraldPrimary.copy(alpha = 0.14f) else AmberKinetic.copy(alpha = 0.16f),
@@ -1042,6 +1094,7 @@ private fun QuickActionButton(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1074,8 +1127,12 @@ private fun ModalityBreakdownCard(modalityCounts: List<Pair<Modality, Int>>) {
                     Text(
                         text = modality.label,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(8.dp))
                     Surface(
                         color = CobaltAccent.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(50)
@@ -1084,6 +1141,7 @@ private fun ModalityBreakdownCard(modalityCounts: List<Pair<Modality, Int>>) {
                             text = "$count aluno(s)",
                             style = MaterialTheme.typography.labelSmall,
                             color = CobaltAccent,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -1093,6 +1151,7 @@ private fun ModalityBreakdownCard(modalityCounts: List<Pair<Modality, Int>>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RetentionAlertCard(
     student: Student,
@@ -1131,12 +1190,13 @@ private fun RetentionAlertCard(
                     text = student.name,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Spacer(modifier = Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StudentStatusBadge(student.status)
                     Text(
@@ -1146,11 +1206,13 @@ private fun RetentionAlertCard(
                             else -> Modality.fromRaw(student.modality).label
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
             }
             if (canEditStudents) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onActivate,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1164,7 +1226,8 @@ private fun RetentionAlertCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (canAccessFinance) "Regularizar" else "Ativar",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
                 }
             }
