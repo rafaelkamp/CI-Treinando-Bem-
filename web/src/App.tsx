@@ -42,6 +42,7 @@ import type {
 } from './types'
 import { ROLE_LABELS, isAdmin } from './types'
 import { APP_VERSION_CODE, APP_VERSION_NAME } from './version'
+import brandLogo from './assets/logo-black-3.webp'
 import './App.css'
 
 type AppPage = 'overview' | 'students' | 'schedule' | 'training' | 'finance' | 'partners' | 'users'
@@ -61,11 +62,19 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Ocorreu um erro inesperado.'
 }
 
+function BrandLogo({ className = '' }: { className?: string }) {
+  return (
+    <span className={`brand-logo ${className}`.trim()} role="img" aria-label="Treinando Bem">
+      <img alt="" src={brandLogo} />
+    </span>
+  )
+}
+
 function SetupScreen() {
   return (
     <main className="setup-screen">
       <div className="setup-card">
-        <div className="brand-mark">TB</div>
+        <BrandLogo className="card-logo" />
         <p className="eyebrow">TREINANDO BEM · CONFIGURAÇÃO</p>
         <h1>Conecte seu projeto Firebase</h1>
         <p>Cadastre o app Web no mesmo projeto Firebase do Android e configure estas variáveis no arquivo <code>web/.env</code> ou nas variáveis do deploy:</p>
@@ -152,7 +161,7 @@ function LoginScreen({
       <div className="login-decoration decoration-one" />
       <div className="login-decoration decoration-two" />
       <section className="login-card">
-        <div className="brand-mark brand-mark-large">TB</div>
+        <BrandLogo className="card-logo" />
         <p className="eyebrow">TREINANDO BEM · GESTÃO INTEGRADA</p>
         <h1>Seu espaço,<br /><span>em movimento.</span></h1>
         <p className="login-description">Acompanhe alunos, aulas e evolução em uma experiência simples e conectada.</p>
@@ -299,7 +308,7 @@ function VerifyEmailScreen({
       <div className="login-decoration decoration-one" />
       <div className="login-decoration decoration-two" />
       <section className="login-card verify-card">
-        <div className="brand-mark brand-mark-large">TB</div>
+        <BrandLogo className="card-logo" />
         <p className="eyebrow">CONFIRMAÇÃO DE E-MAIL</p>
         <h1>Confirme seu e-mail.</h1>
         <p className="login-description">
@@ -609,7 +618,7 @@ function ConfiguredApp() {
     return (
       <main className="login-screen">
         <section className="login-card access-denied">
-          <div className="brand-mark brand-mark-large">TB</div>
+          <BrandLogo className="card-logo" />
           <p className="eyebrow">ACESSO RESTRITO</p>
           <h1>Não foi possível validar seu perfil.</h1>
           <ErrorBanner message={authError ?? 'Verifique sua conexão e tente novamente.'} />
@@ -623,7 +632,7 @@ function ConfiguredApp() {
     return (
       <main className="login-screen">
         <section className="login-card access-denied">
-          <div className="brand-mark brand-mark-large">TB</div>
+          <BrandLogo className="card-logo" />
           <p className="eyebrow">ACESSO DESATIVADO</p>
           <h1>Fale com o administrador do espaço.</h1>
           <p className="login-description">Este perfil está desativado. Entre em contato com a equipe para recuperar o acesso.</p>
@@ -644,8 +653,10 @@ function ConfiguredApp() {
       {mobileMenuOpen ? <button aria-label="Fechar menu" className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} type="button" /> : null}
       <aside className={`sidebar ${mobileMenuOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark">TB</div>
-          <div><strong>treinando<span>bem</span></strong><small>GESTÃO INTEGRADA</small></div>
+          <div className="sidebar-logo-badge">
+            <BrandLogo />
+          </div>
+          <small>GESTÃO INTEGRADA</small>
         </div>
         <div className="workspace-label">ESPAÇO DE TRABALHO</div>
         <nav className="main-nav" aria-label="Navegação principal">

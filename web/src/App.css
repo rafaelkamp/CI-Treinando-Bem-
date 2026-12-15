@@ -18,46 +18,51 @@
 
 .sidebar-brand {
   display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 0 11px 33px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0 7px 26px;
 }
 
-.brand-mark {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 14px;
-  color: #193c2d;
-  background: var(--lime);
-  font-family: var(--heading);
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -1px;
-}
-
-.sidebar-brand strong {
+.brand-logo {
+  position: relative;
   display: block;
-  color: #fff;
-  font-family: var(--heading);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -.8px;
+  width: 170px;
+  max-width: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 334 / 88;
+  overflow: hidden;
 }
 
-.sidebar-brand strong span {
-  color: #b7d687;
+.brand-logo img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 115%;
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -50%);
+}
+
+.card-logo {
+  width: 196px;
+  margin-bottom: 22px;
+}
+
+.sidebar-logo-badge {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
 }
 
 .sidebar-brand small {
   display: block;
-  margin-top: 2px;
   color: #8da99a;
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 1.3px;
+  text-align: center;
 }
 
 .workspace-label {
